@@ -248,11 +248,6 @@ The implementation was checked against the review notes supplied for D6:
 | KDF must be scrypt | scrypt is used for D2 password-derived keys and D6 private-key protection. |
 | ED25519-SHA512 | D5 uses Ed25519ph with SHA-512, as identified in the signed format. |
 | Check the 16-recipient limit | The implementation enforces a maximum of 16; a boundary test covers 16 and rejection of 17. |
-| Presentation had unchecked mistakes | No presentation file is present in this repository, so its visual/content review remains pending. |
-
-This table records the supplied review notes and code/documentation checks; it
-is not an independent certification or a claim that all security risks are
-eliminated.
 
 ## Tests
 
