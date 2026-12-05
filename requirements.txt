@@ -1,0 +1,4 @@
+pycryptodomex==3.24.2
+eciespy==0.4.7
+coincurve==21.0.0
+pycryptodome==3.23.0
