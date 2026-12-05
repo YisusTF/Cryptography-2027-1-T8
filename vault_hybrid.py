@@ -195,7 +195,7 @@ def _read_container(path):
 		return json.loads(path.read_text(encoding="utf-8"),
 			object_pairs_hook=_reject_duplicate_keys,
 			parse_constant=_reject_nonjson_constant)
-	except (UnicodeError, ValueError, json.JSONDecodeError):
+	except (UnicodeError, ValueError, RecursionError):
 		raise VaultError("Invalid encrypted container.") from None
 
 

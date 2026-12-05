@@ -136,6 +136,23 @@ class VaultCryptoTests(unittest.TestCase):
 				with self.assertRaises(VaultError):
 					decrypt_bytes(container, PASSWORD, extra_aad=aad)
 
+	def test_15_kdf_parameters_must_be_integers(self):
+		for field, value in (("n", 32768.0), ("r", 8.0), ("p", True)):
+			with self.subTest(field=field):
+				bad = copy.deepcopy(self.container)
+				bad["header"]["kdf_params"][field] = value
+				with self.assertRaisesRegex(VaultError, "Invalid KDF parameters"):
+					decrypt_bytes(bad, PASSWORD)
+
+	def test_16_deeply_nested_json_fails_closed(self):
+		with tempfile.TemporaryDirectory() as directory:
+			root = Path(directory)
+			source, target = root / "nested.sddv", root / "plaintext.bin"
+			source.write_text("[" * 10000 + "0" + "]" * 10000, encoding="utf-8")
+			with self.assertRaises(VaultError):
+				decrypt_file(source, target, PASSWORD)
+			self.assertFalse(target.exists())
+
 
 if __name__ == "__main__":
 	unittest.main()

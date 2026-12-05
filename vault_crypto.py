@@ -93,6 +93,10 @@ def _validate_container(container):
 		raise VaultError("Legacy D2 payload version 1 is not supported; use the previous release to recover it.")
 	if not isinstance(header, dict) or set(header) != EXPECTED_HEADER:
 		raise VaultError("Invalid encrypted container.")
+	params = header["kdf_params"]
+	if (not isinstance(params, dict) or set(params) != {"n", "r", "p"}
+		or any(type(value) is not int for value in params.values())):
+		raise VaultError("Invalid KDF parameters.")
 	if (header["format"] != "SDDV" or type(header["version"]) is not int
 		or header["version"] != D2_FORMAT_VERSION or header["algorithm"] != "AES-256-GCM"
 		or header["kdf"] != "scrypt"
@@ -232,7 +236,7 @@ def decrypt_file(input_path, output_path, password):
 		container = json.loads(source.read_text(encoding="utf-8"),
 			object_pairs_hook=_reject_duplicate_keys,
 			parse_constant=_reject_nonjson_constant)
-	except (UnicodeError, ValueError, json.JSONDecodeError):
+	except (UnicodeError, ValueError, RecursionError):
 		raise VaultError("Invalid encrypted container.") from None
 	plaintext = decrypt_bytes(container, password)
 	# No plaintext is created until all authentication checks have passed.

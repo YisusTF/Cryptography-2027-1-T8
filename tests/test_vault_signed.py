@@ -48,6 +48,15 @@ class SignatureTests(unittest.TestCase):
                     container, self.bob, public_key or self.alice.public_key())
             decrypt.assert_not_called()
 
+    def test_deeply_nested_json_is_rejected_before_decryption(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "nested.sddv"
+            target = Path(directory) / "plaintext.bin"
+            source.write_text("[" * 10000 + "0" + "]" * 10000, encoding="utf-8")
+            with self.assertRaises(VaultError):
+                signed.signed_decrypt_file(source, target, self.bob, self.alice.public_key())
+            self.assertFalse(target.exists())
+
     def test_01_valid_signature_is_accepted(self):
         """ACCEPTED: Alice's signature is valid and Bob recovers the original document."""
         plaintext = signed.signed_decrypt_bytes(

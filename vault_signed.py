@@ -54,7 +54,7 @@ def verify_container(container, sender_public_key):
     signature = _unb64(container["signature"], "signature", 64)
     try:
         eddsa.new(sender_public_key, "rfc8032").verify(_signature_hash(container), signature)
-    except (ValueError, TypeError, OverflowError):
+    except (ValueError, TypeError, OverflowError, RecursionError):
         raise VaultError(SIGNATURE_FAILED) from None
     return {name: container[name] for name in ("header", "recipients", "payload")}
 
