@@ -36,7 +36,9 @@ To verify the installation
 python -c "import Cryptodome, ecies; print('dependencies OK')"
 ```
 
-On Windows, activate the environment with `.venv\Scripts\activate`. The `Cryptodome` module is provided by `pycryptodomex`; `ModuleNotFoundError: No module named 'Cryptodome'` means the dependencies were not installed in the interpreter running the tests. A recorded run is in [docs/D6_test_results.txt](docs/D6_test_results.txt).
+On Windows, activate the environment with `.venv\Scripts\activate`. For linux it is needed to run `sudo .venv/bin/activate`. In both cases it is necessary to be at the project folder. 
+
+The `Cryptodome` module is provided by `pycryptodomex`; `ModuleNotFoundError: No module named 'Cryptodome'` means the dependencies were not installed in the interpreter running the tests. A recorded run is in [docs/D6_test_results.txt](docs/D6_test_results.txt).
 
 ## Usage
 
