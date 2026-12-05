@@ -315,6 +315,9 @@ def main(argv=None):
 	parser = _build_parser()
 	args = parser.parse_args(argv)
 	try:
+		keys_dir = getattr(args, "keys_dir", None)
+		if keys_dir and (Path(keys_dir) / "registry.json").exists():
+			raise VaultError("This keystore is lifecycle-managed: use vault_signed.py.")
 		_run(args)
 	except (VaultError, OSError) as exc:
 		parser.exit(status=1, message=f"Error: {exc}\n")
