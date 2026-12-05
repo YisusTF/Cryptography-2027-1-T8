@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="900" viewBox="0 0 1500 900" font-family="Arial, Helvetica, sans-serif">
+<rect width="1500" height="900" fill="#fff"/>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#222"/></marker><marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#b53030"/></marker></defs>
+<text x="750" y="34" text-anchor="middle" font-size="21" font-weight="bold" fill="#111">Secure Digital Document Vault: Logical Architecture and Trust Boundaries</text>
+<rect x="20" y="90" width="420" height="740" rx="8" fill="#dcebd8" stroke="#6a9a5c" stroke-width="1.5"/>
+<text x="230" y="122" text-anchor="middle" font-size="22" font-weight="bold" fill="#111">TRUSTED</text>
+<text x="230" y="145" text-anchor="middle" font-size="15" font-weight="normal" fill="#111">Sender Environment</text>
+<rect x="540" y="90" width="420" height="740" rx="8" fill="#ffe8cc" stroke="#cc9a30" stroke-width="1.5"/>
+<text x="750" y="122" text-anchor="middle" font-size="22" font-weight="bold" fill="#111">UNTRUSTED</text>
+<text x="750" y="145" text-anchor="middle" font-size="15" font-weight="normal" fill="#111">Network / Storage Environment</text>
+<rect x="1060" y="90" width="420" height="740" rx="8" fill="#dcebd8" stroke="#6a9a5c" stroke-width="1.5"/>
+<text x="1270" y="122" text-anchor="middle" font-size="22" font-weight="bold" fill="#111">TRUSTED</text>
+<text x="1270" y="145" text-anchor="middle" font-size="15" font-weight="normal" fill="#111">Recipient Environment</text>
+<text x="490" y="72" text-anchor="middle" font-size="15" font-weight="bold" fill="#111">Trust Boundary 1</text>
+<line x1="490" y1="90" x2="490" y2="830" stroke="#222" stroke-width="3" stroke-dasharray="3 9"/>
+<text x="1010" y="72" text-anchor="middle" font-size="15" font-weight="bold" fill="#111">Trust Boundary 2</text>
+<line x1="1010" y1="90" x2="1010" y2="830" stroke="#222" stroke-width="3" stroke-dasharray="3 9"/>
+<rect x="110" y="175" width="240" height="65" rx="8" fill="#fff" stroke="#888" stroke-width="1.5"/>
+<text x="230.0" y="199" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">User: Alice (Sender)</text>
+<text x="230.0" y="221" text-anchor="middle" font-size="13" font-weight="normal" fill="#111">Selects file and recipients</text>
+<rect x="60" y="300" width="340" height="150" rx="8" fill="#fff" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="230.0" y="324" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">Vault Application (Sender)</text>
+<text x="230.0" y="346" text-anchor="middle" font-size="13" font-weight="normal" fill="#111">Validates input</text>
+<text x="230.0" y="365" text-anchor="middle" font-size="13" font-weight="normal" fill="#111">ENCRYPTION happens here</text>
+<text x="230.0" y="384" text-anchor="middle" font-size="13" font-weight="normal" fill="#111">SIGNING happens here</text>
+<text x="230.0" y="403" text-anchor="middle" font-size="13" font-weight="normal" fill="#111">Builds the encrypted container</text>
+<polyline points="230,240 230,298" fill="none" stroke="#222" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="310" y="275" text-anchor="middle" font-size="12" font-weight="normal" fill="#111">File + recipients</text>
+<rect x="40" y="540" width="180" height="100" rx="8" fill="#fff" stroke="#888" stroke-width="1.5"/>
+<text x="130.0" y="564" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">Original File</text>
+<text x="130.0" y="586" text-anchor="middle" font-size="13" font-weight="normal" fill="#111">Plaintext</text>
+<text x="130.0" y="605" text-anchor="middle" font-size="13" font-weight="normal" fill="#111">(sensitive asset)</text>
+<rect x="240" y="540" width="180" height="100" rx="8" fill="#fff" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="330.0" y="564" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">Key Store</text>
+<text x="330.0" y="586" text-anchor="middle" font-size="13" font-weight="normal" fill="#111">Sender private key</text>
+<text x="330.0" y="605" text-anchor="middle" font-size="13" font-weight="normal" fill="#111">(protected)</text>
+<rect x="100" y="700" width="260" height="100" rx="8" fill="#fff" stroke="#888" stroke-width="1.5"/>
+<text x="230.0" y="724" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">Public Keys / Recipients</text>
+<text x="230.0" y="746" text-anchor="middle" font-size="13" font-weight="normal" fill="#111">Recipient public keys</text>
+<text x="230.0" y="765" text-anchor="middle" font-size="13" font-weight="normal" fill="#111">(authenticity assumed)</text>
+<polyline points="130,540 130,452" fill="none" stroke="#222" stroke-width="1.6" marker-end="url(#a)"/>
+<polyline points="300,540 300,452" fill="none" stroke="#222" stroke-width="1.6" marker-end="url(#a)"/>
+<polyline points="100,750 30,750 30,375 58,375" fill="none" stroke="#222" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="620" y="300" width="260" height="150" rx="8" fill="#fff" stroke="#888" stroke-width="1.5"/>
+<text x="750.0" y="324" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">Encrypted File Container</text>
+<text x="750.0" y="346" text-anchor="middle" font-size="13" font-weight="normal" fill="#111">Encrypted file contents</text>
+<text x="750.0" y="365" text-anchor="middle" font-size="13" font-weight="normal" fill="#111">Security-relevant metadata</text>
+<text x="750.0" y="384" text-anchor="middle" font-size="13" font-weight="normal" fill="#111">Recipient information</text>
+<text x="750.0" y="403" text-anchor="middle" font-size="13" font-weight="normal" fill="#111">Signature / integrity data</text>
+<rect x="620" y="520" width="260" height="90" rx="8" fill="#fff" stroke="#b53030" stroke-width="1.5"/>
+<text x="750.0" y="544" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">Storage (local or remote)</text>
+<text x="750.0" y="566" text-anchor="middle" font-size="13" font-weight="normal" fill="#111">Network / sharing channel</text>
+<text x="750.0" y="585" text-anchor="middle" font-size="13" font-weight="normal" fill="#111">Disk, cloud, e-mail, USB</text>
+<polyline points="400,375 618,375" fill="none" stroke="#222" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="490" y="355" text-anchor="middle" font-size="12" font-weight="normal" fill="#111">Protected</text>
+<text x="490" y="400" text-anchor="middle" font-size="12" font-weight="normal" fill="#111">container</text>
+<polyline points="750,450 750,518" fill="none" stroke="#222" stroke-width="1.6" marker-end="url(#a)" marker-start="url(#a)"/>
+<text x="825" y="490" text-anchor="middle" font-size="12" font-weight="normal" fill="#111">Store / retrieve</text>
+<rect x="600" y="700" width="300" height="100" rx="8" fill="#f6cccc" stroke="#b53030" stroke-width="1.5"/>
+<text x="750.0" y="724" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">Mallory (Attacker)</text>
+<text x="750.0" y="746" text-anchor="middle" font-size="13" font-weight="normal" fill="#111">Observe, copy, modify,</text>
+<text x="750.0" y="765" text-anchor="middle" font-size="13" font-weight="normal" fill="#111">replace, replay, delete</text>
+<polyline points="750,700 750,612" fill="none" stroke="#b53030" stroke-width="1.6" marker-end="url(#r)" stroke-dasharray="6 5"/>
+<polyline points="640,700 580,660 580,420 618,420" fill="none" stroke="#b53030" stroke-width="1.6" marker-end="url(#r)" stroke-dasharray="6 5"/>
+<rect x="1150" y="175" width="240" height="65" rx="8" fill="#fff" stroke="#888" stroke-width="1.5"/>
+<text x="1270.0" y="199" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">User: Bob (Recipient)</text>
+<text x="1270.0" y="221" text-anchor="middle" font-size="13" font-weight="normal" fill="#111">Receives the verified file</text>
+<rect x="1100" y="300" width="340" height="150" rx="8" fill="#fff" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="1270.0" y="324" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">Vault Application (Recipient)</text>
+<text x="1270.0" y="346" text-anchor="middle" font-size="13" font-weight="normal" fill="#111">Validates the container</text>
+<text x="1270.0" y="365" text-anchor="middle" font-size="13" font-weight="normal" fill="#111">SIGNATURE VERIFICATION happens here</text>
+<text x="1270.0" y="384" text-anchor="middle" font-size="13" font-weight="normal" fill="#111">Checks recipient authorization</text>
+<text x="1270.0" y="403" text-anchor="middle" font-size="13" font-weight="normal" fill="#111">DECRYPTION happens here</text>
+<polyline points="1270,298 1270,242" fill="none" stroke="#222" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="1330" y="275" text-anchor="middle" font-size="12" font-weight="normal" fill="#111">Verified file</text>
+<polyline points="880,565 960,565 960,375 1098,375" fill="none" stroke="#222" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="1010" y="355" text-anchor="middle" font-size="12" font-weight="normal" fill="#111">Retrieved</text>
+<text x="1010" y="400" text-anchor="middle" font-size="12" font-weight="normal" fill="#111">container</text>
+<rect x="1080" y="540" width="180" height="100" rx="8" fill="#fff" stroke="#888" stroke-width="1.5"/>
+<text x="1170.0" y="564" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">Recovered File</text>
+<text x="1170.0" y="586" text-anchor="middle" font-size="13" font-weight="normal" fill="#111">Plaintext</text>
+<text x="1170.0" y="605" text-anchor="middle" font-size="13" font-weight="normal" fill="#111">(sensitive asset)</text>
+<rect x="1280" y="540" width="180" height="100" rx="8" fill="#fff" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="1370.0" y="564" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">Key Store</text>
+<text x="1370.0" y="586" text-anchor="middle" font-size="13" font-weight="normal" fill="#111">Recipient private</text>
+<text x="1370.0" y="605" text-anchor="middle" font-size="13" font-weight="normal" fill="#111">key (protected)</text>
+<rect x="1140" y="700" width="260" height="100" rx="8" fill="#fff" stroke="#888" stroke-width="1.5"/>
+<text x="1270.0" y="724" text-anchor="middle" font-size="16" font-weight="bold" fill="#111">Public Keys</text>
+<text x="1270.0" y="746" text-anchor="middle" font-size="13" font-weight="normal" fill="#111">Sender public key</text>
+<text x="1270.0" y="765" text-anchor="middle" font-size="13" font-weight="normal" fill="#111">(authenticity assumed)</text>
+<polyline points="1170,452 1170,538" fill="none" stroke="#222" stroke-width="1.6" marker-end="url(#a)"/>
+<polyline points="1340,540 1340,452" fill="none" stroke="#222" stroke-width="1.6" marker-end="url(#a)"/>
+<polyline points="1400,750 1470,750 1470,375 1442,375" fill="none" stroke="#222" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="750" y="868" text-anchor="middle" font-size="14" font-weight="normal" fill="#111">Solid arrows: data flows. Dashed red arrows: attacker actions. Green zones are trusted; the orange zone is untrusted.</text>
+</svg>
