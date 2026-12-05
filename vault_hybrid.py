@@ -1,13 +1,13 @@
 """D3 - Multi-recipient hybrid encryption for the Secure Digital Document Vault.
 
 File content is encrypted by vault_crypto.encrypt_bytes (D2). This module only
-decides who can open it: a random file key, used as the D2 password, is
+decides who can open it: a random sharing secret, used as the D2 password, is
 encrypted for every recipient with ECIES (Ed25519, AES-256-GCM) via eciespy.
 
 Container (format version 2):
 	header      public format description
 	recipients  one ECIES-encrypted copy of the file key per recipient
-	payload     complete D2 container (format version 1)
+	payload     complete D2 container (D2 payload format version 2)
 
 The header and the ordered recipient list (ids, key IDs and encrypted keys) are
 passed to D2 as additional authenticated data, so adding, removing, reordering
@@ -27,7 +27,7 @@ from ecies import encrypt as ecies_encrypt
 from ecies.config import Config
 
 from vault_crypto import (
-	EXPECTED_OUTER as V1_OUTER, KEY_SIZE, MAX_CONTAINER_SIZE, MAX_FILE_SIZE,
+	EXPECTED_OUTER as D2_OUTER, KEY_SIZE, MAX_CONTAINER_SIZE, MAX_FILE_SIZE,
 	VaultError, _b64, _check_paths, _reject_duplicate_keys,
 	_reject_nonjson_constant, _safe_write_new, _unb64, decrypt_bytes,
 	encrypt_bytes
@@ -95,10 +95,8 @@ def _unwrap_file_key(entry, private_key):
 # ===== Container validation =====
 def _validate_container(container):
 	"""Reject malformed or unknown structure before any key operation."""
-	if (isinstance(container, dict) and set(container) == V1_OUTER
-		and isinstance(container["header"], dict)
-		and container["header"].get("version") == 1):
-		raise VaultError("Version 1 (password) container: use vault_crypto.py to decrypt it.")
+	if isinstance(container, dict) and set(container) == D2_OUTER:
+		raise VaultError("Password-only D2 container: use vault_crypto.py to decrypt it.")
 	if not isinstance(container, dict) or set(container) != EXPECTED_OUTER:
 		raise VaultError("Invalid encrypted container.")
 	header, recipients = container["header"], container["recipients"]

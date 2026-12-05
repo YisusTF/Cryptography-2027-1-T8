@@ -7,7 +7,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from Cryptodome.Cipher import AES
 from Cryptodome.Protocol.KDF import scrypt
 
 from vault_crypto import VaultError, decrypt_bytes, decrypt_file, encrypt_bytes, encrypt_file
@@ -52,14 +51,12 @@ class VaultCryptoTests(unittest.TestCase):
 		second = encrypt_bytes(self.plaintext, PASSWORD)
 		self.assertNotEqual(self.container["nonce"], second["nonce"])
 		self.assertNotEqual(self.container["ciphertext"], second["ciphertext"])
-		self.assertNotEqual(self.container["header"]["wrapped_key"], second["header"]["wrapped_key"])
-		# Explicitly prove that different random file encryption keys (DEKs) were used.
-		def recover_test_dek(container):
-			header = container["header"]
-			kek = scrypt(PASSWORD.encode("utf-8"), base64.b64decode(header["salt"]),
+		self.assertNotEqual(self.container["header"]["salt"], second["header"]["salt"])
+		# Different salts derive independent AES keys even with the same password.
+		def derive_test_key(container):
+			return scrypt(PASSWORD.encode("utf-8"), base64.b64decode(container["header"]["salt"]),
 				32, N=32768, r=8, p=1)
-			return AES.new(kek, AES.MODE_KW).unseal(base64.b64decode(header["wrapped_key"]))
-		self.assertNotEqual(recover_test_dek(self.container), recover_test_dek(second))
+		self.assertNotEqual(derive_test_key(self.container), derive_test_key(second))
 
 	def test_06_modified_nonce_or_tag_fails(self):
 		for field in ("nonce", "authentication_tag"):
@@ -121,6 +118,23 @@ class VaultCryptoTests(unittest.TestCase):
 		bad["header"]["kdf_params"]["n"] = 2
 		with self.assertRaises(VaultError):
 			decrypt_bytes(bad, PASSWORD)
+
+	def test_13_new_payload_has_no_wrapped_key_and_rejects_legacy_version(self):
+		self.assertEqual(self.container["header"]["version"], 2)
+		self.assertNotIn("key_wrap", self.container["header"])
+		self.assertNotIn("wrapped_key", self.container["header"])
+		bad = copy.deepcopy(self.container)
+		bad["header"]["version"] = 1
+		with self.assertRaisesRegex(VaultError, "Legacy D2 payload"):
+			decrypt_bytes(bad, PASSWORD)
+
+	def test_14_external_aad_is_authenticated(self):
+		container = encrypt_bytes(self.plaintext, PASSWORD, extra_aad=b"recipient context")
+		self.assertEqual(decrypt_bytes(container, PASSWORD, extra_aad=b"recipient context"), self.plaintext)
+		for aad in (b"", b"changed context"):
+			with self.subTest(aad=aad):
+				with self.assertRaises(VaultError):
+					decrypt_bytes(container, PASSWORD, extra_aad=aad)
 
 
 if __name__ == "__main__":
