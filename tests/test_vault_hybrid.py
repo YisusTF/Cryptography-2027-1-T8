@@ -3,6 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from Cryptodome.PublicKey import ECC
+
 import vault_hybrid as hybrid
 from vault_crypto import VaultError
 from vault_keys import KeyStore
@@ -43,6 +45,17 @@ class TestVaultHybrid(unittest.TestCase):
 			with self.subTest(user=user):
 				plaintext = hybrid.hybrid_decrypt_bytes(self.container, self.private[user])
 				self.assertEqual(plaintext, DOCUMENT)
+
+	def test_maximum_of_16_recipients_is_supported(self):
+		recipients = [("alice", self.public["alice"])] + [
+			(f"user{i}", ECC.generate(curve="Ed25519").public_key())
+			for i in range(15)
+		]
+		container = hybrid.hybrid_encrypt_bytes(DOCUMENT, recipients)
+		self.assertEqual(len(container["recipients"]), 16)
+		self.assertEqual(hybrid.hybrid_decrypt_bytes(container, self.private["alice"]), DOCUMENT)
+		with self.assertRaisesRegex(VaultError, "Between 1 and 16 recipients"):
+			hybrid.hybrid_encrypt_bytes(DOCUMENT, recipients + [("overflow", self.public["bob"])])
 
 	def test_unauthorized_user_cannot_decrypt(self):
 		self.assertDecryptFails(self.container, "carol", hybrid.NO_ENTRY)

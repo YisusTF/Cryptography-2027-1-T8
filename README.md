@@ -10,6 +10,16 @@ recipients and verifying the sender with digital signatures.
 | D5 | Sender authentication with Ed25519ph signatures |
 | D6 | Password-protected key storage, secure backup/recovery and key lifecycle |
 
+## System architecture summary
+
+`vault_signed.py` is the user-facing CLI. It coordinates D5 signing and
+verification, D3 multi-recipient encryption, and D6 lifecycle policy. D3
+generates one random file key and encrypts a copy for each recipient; D2
+encrypts the document payload. D6 stores signing and encryption key pairs
+separately, protects private keys, and tracks their lifecycle in a local
+registry. The `.sddv` file contains the signed metadata, recipient entries, and
+encrypted payload. The application has no server or network service.
+
 ## Installation
 
 Python 3.10 or newer is required (CI uses 3.12). Run from the project directory, in a new virtual environment:
@@ -37,6 +47,29 @@ python vault_signed.py encrypt sample_document.txt --to bob --signer alice --out
 python vault_signed.py inspect signed_document.sddv --signer alice
 python vault_signed.py decrypt signed_document.sddv --as bob --signer alice --out recovered_document.txt
 ```
+
+Encryption supports up to **16 recipients**; repeat `--to NAME` for each one.
+The limit is enforced before encryption, and the hybrid encryption tests check
+both 16 recipients and rejection of a seventeenth.
+
+## Cryptography flow
+
+These algorithms each protect a different item; their names in the headers
+match the operations performed by the code:
+
+- **D2 content:** a random 256-bit data-encryption key (DEK) encrypts the file
+  with AES-256-GCM. scrypt derives a key-encryption key (KEK) from the user's
+  password, and AES-KW wraps that DEK into the D2 `wrapped_key` field. AES-KW
+  protects a key; it does not encrypt the document contents.
+- **D3/D5 recipient access:** a fresh random DEK is encrypted separately for
+  each recipient using ECIES over Ed25519 with AES-256-GCM. The encrypted DEK
+  appears in each recipient's `encrypted_key`; D2 encrypts the document payload.
+  The container allows 1 to 16 distinct recipients.
+- **D6 private-key vault:** private keys use encrypted PKCS#8 with scrypt and
+  AES-256-GCM. This is separate from the D2 AES-KW operation.
+- **D5 signatures:** PyCryptodome's EdDSA API receives SHA-512 and performs
+  Ed25519ph as specified by RFC 8032. The format names this explicitly as
+  `Ed25519ph-SHA512`; it is not plain Ed25519 with an unrelated external hash.
 
 ### Using another person's key
 
@@ -144,6 +177,79 @@ is recorded in the local key registry.
 `vault_crypto.py` and `vault_hybrid.py` remain available for the earlier
 assignments. They do not provide D5 sender authentication. D5 rejects unsigned
 D2/D3 containers rather than silently falling back to unsigned decryption.
+
+## Security documentation
+
+### Threat model summary
+
+The application assumes the sender's and recipient's devices and local key
+stores are trusted. An attacker may read, copy, alter, delete, or replay files
+in untrusted storage or transit. AES-GCM detects payload changes, ECIES limits
+file-key recovery to listed recipients, and D5 verifies the sender's signature
+before decryption. Users must authenticate exchanged public-key fingerprints
+through a separate trusted channel.
+
+### Cryptographic design decisions
+
+- AES-256-GCM encrypts document contents and authenticates them.
+- scrypt derives password-based keys. D2 uses AES-KW to wrap its random data
+  key; D6 private-key files use encrypted PKCS#8 with AES-256-GCM.
+- ECIES with Ed25519 keys and AES-256-GCM encrypts the file key for each of
+  1–16 recipients.
+- Ed25519ph with SHA-512 signs the complete encrypted container and metadata.
+
+See [D6 Key Management Design](docs/D6_key_management.md) for parameters,
+backup/recovery behavior, key lifecycle, and detailed assumptions.
+
+### Canonicalization strategy
+
+D5 serializes the signed fields as ASCII JSON with sorted object keys, compact
+separators, and no non-JSON numeric constants, then hashes the result with
+SHA-512 under the `SDDV|v3|signature|` context prefix. The order of the
+recipient array is preserved. Duplicate JSON keys and unexpected fields are
+rejected. D2/D3 use deterministic JSON serialization for authenticated
+additional data; D3 binds the header and ordered recipient list to the payload.
+
+### Key management strategy
+
+Each user has independent Ed25519 signing and encryption key pairs. D6 stores
+private keys as password-protected PKCS#8 using scrypt and AES-256-GCM; the
+registry tracks purpose, expiration, and lifecycle status. Public-key
+fingerprints must be checked out of band. Encrypted backups preserve key
+material and registry status; revocations made after a backup must be applied
+again after restoring it. See the D6 design document for recovery details.
+
+### Security assumptions and known limitations
+
+- Devices and operating systems are trusted. Malware can capture passphrases,
+  access decrypted keys in memory, or read plaintext.
+- The local registry is not authenticated, and revocation is not shared through
+  a server; contacts must update their own stores.
+- There is no replay detection, password reset, key escrow, hardware security
+  module, or protection against a compromised endpoint.
+- Weak passphrases remain vulnerable to offline guessing. Losing a passphrase
+  can make its private key unrecoverable.
+- A keystore backup restores the status from backup time; later revocations
+  need to be reapplied.
+- Documents are limited to 10 MiB and 16 recipients. Legacy AES-CBC private
+  keys must be migrated before signing or decryption.
+
+### Security audit findings
+
+The implementation was checked against the review notes supplied for D6:
+
+| Review note | Finding |
+|---|---|
+| ECIES must be implemented, not only named in a header | ECIES encrypts each recipient's file key in `vault_hybrid.py`. |
+| Explain why AES-KW appears in the vault | AES-KW wraps the D2 data key; D6 private keys use encrypted PKCS#8 with scrypt and AES-GCM. |
+| KDF must be scrypt | scrypt is used for D2 password-derived keys and D6 private-key protection. |
+| ED25519-SHA512 | D5 uses Ed25519ph with SHA-512, as identified in the signed format. |
+| Check the 16-recipient limit | The implementation enforces a maximum of 16; a boundary test covers 16 and rejection of 17. |
+| Presentation had unchecked mistakes | No presentation file is present in this repository, so its visual/content review remains pending. |
+
+This table records the supplied review notes and code/documentation checks; it
+is not an independent certification or a claim that all security risks are
+eliminated.
 
 ## Tests
 

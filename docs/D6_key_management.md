@@ -108,6 +108,15 @@ Rotation does not rewrite existing documents: their file keys remain wrapped for
 
 ## 5. Access control and D3 sharing
 
+The algorithm labels refer to separate operations in the implementation. D3
+generates a random document key and calls ECIES for each recipient to encrypt
+that key; this is implemented in `vault_hybrid.py`, not only named in its
+header. D2 uses AES-KW to wrap its random data key with a scrypt-derived key,
+then uses AES-256-GCM to encrypt the file contents. D6 private-key files use
+encrypted PKCS#8 with scrypt and AES-256-GCM; AES-KW is not the private-key
+vault protection mechanism. D3 accepts 1–16 distinct recipients. D5 signatures
+use Ed25519ph with SHA-512 as defined by RFC 8032.
+
 - Only the private key matching an ECIES recipient `key_id` can unwrap that
   recipient's encrypted file key; D2 AES-GCM still authenticates the payload.
 - A correct password permits local use of an encrypted private key; an
