@@ -93,7 +93,6 @@ python vault_signed.py rotate alice --purpose signing
 python vault_signed.py retire alice-enc-v1 --reason "scheduled replacement"
 python vault_signed.py revoke alice-sign-v1 --reason "no longer trusted"
 python vault_signed.py compromise bob-enc-v1 --reason "laptop stolen"
-python vault_signed.py migrate alice path/to/old-alice.private.pem
 ```
 
 ### Backup and recovery
@@ -242,7 +241,7 @@ again after restoring it. See the D6 design document for recovery details.
   need to be reapplied.
 - D2 payload version 1 is no longer supported. Recover old documents using
   the previous implementation, then encrypt them again with the current version.
-  This change does not alter D6 private-key storage or migration.
+- Private-key import and recovery accept AES-256-GCM protected PKCS#8 files only.
 
 ### Security audit findings
 

@@ -37,15 +37,7 @@ fingerprints by an independent trusted channel.
 
 Each `registry.json` entry is indexed by key ID and stores `alias`, `owner`, `purpose`, `status`, `created_utc`, `expires_utc`, `changed_utc`, `reason` and `replaces`. It is written atomically. User names can have at most 22 characters, so that aliases fit the 32-character limit.
 
-### Legacy AES-CBC keys
-
-| | New keys | Legacy D3/D5 keys |
-|---|---|---|
-| Protection | scrypt + AES-256-GCM | scrypt + AES-256-CBC |
-| Detects modification of the encrypted key | Yes, authentication tag | No authentication guarantee |
-| Sign or decrypt | Allowed according to status | **Refused until migrated** |
-
-`migrate USER FILE` opens the old key with its passphrase, writes an AES-GCM copy and registers it with purpose `legacy` and status `retired`: it can decrypt documents with a supported payload format and verify old signatures, but cannot create signatures or receive new files. D2 payload version 1 requires the previous implementation for recovery. Migration does not delete the old file; the user must remove it securely. It cannot prove that the CBC file was not altered before migration, so compare the printed key ID with the known one.
+Private-key import and recovery accept only AES-256-GCM protected PKCS#8 files.
 
 ## 2. Password-based access
 
@@ -159,8 +151,8 @@ This is outside the protection offered by the current application.
 - Concurrent commands on the same keystore are not supported.
 - No replay defense, hardware security module, malware defense or password
   recovery is implemented. Expiration depends on the local clock.
-- GCM detects tampering of new encrypted private keys; legacy CBC keys must be
-  migrated before use. Valid signed documents with supported payload formats
+- GCM detects tampering of encrypted private keys. Unsupported private-key
+  protection formats are rejected. Valid signed documents with supported payload formats
   can still be replayed. D2 payload version 1 must be recovered using the
   previous implementation before re-encryption with the current version.
 
@@ -182,11 +174,11 @@ The D6 test file demonstrates all five mandatory cases:
 
 `tests/test_vault_lifecycle.py` covers key separation, verified import, rotation,
 revocation, compromise, expiration, recovery after loss of the original keystore,
-damaged registries and mandatory legacy migration. A recorded run is in
+damaged registries and rejection of unsupported key protection. A recorded run is in
 [D6_test_results.txt](D6_test_results.txt).
 
 Additional tests protect against overwrites, identity substitution during
-restore, incorrect recovery passwords and legacy D5 backup compatibility.
+restore, incorrect recovery passwords and rejection of unsupported backups.
 
 ## References
 

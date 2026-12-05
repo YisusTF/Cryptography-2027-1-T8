@@ -175,8 +175,8 @@ class LifecycleTests(unittest.TestCase):
 		with self.assertRaises(VaultError):
 			self.keys.signing_key("alice", PASSPHRASE)
 
-	def test_15_legacy_cbc_key_must_be_migrated_before_use(self):
-		old = KeyStore(self.folder / "legacy")
+	def test_15_unsupported_private_key_protection_is_rejected(self):
+		old = KeyStore(self.folder / "unsupported")
 		old.create_key_pair("carol", PASSPHRASE)
 		key = old.load_private("carol", PASSPHRASE)
 		path = old._path("carol", "private")
@@ -185,15 +185,9 @@ class LifecycleTests(unittest.TestCase):
 		self.assertFalse(is_authenticated_pem(path.read_bytes()))
 		with self.assertRaises(VaultError):
 			old.load_private("carol", PASSPHRASE)
-		document = vault_hybrid.hybrid_encrypt_bytes(DOCUMENT, [("carol", key.public_key())])
-		alias, key_id = self.keys.migrate_legacy("carol", path, PASSPHRASE)
-		self.assertTrue(is_authenticated_pem(self.keys.store._path(alias, "private").read_bytes()))
-		private = self.keys.decryption_key("carol", {key_id}, PASSPHRASE)
-		self.assertEqual(vault_hybrid.hybrid_decrypt_bytes(document, private), DOCUMENT)
 		with self.assertRaises(VaultError):
-			self.keys.signing_key("carol", PASSPHRASE)
-		with self.assertRaises(VaultError):
-			self.keys.recipient_public("carol")
+			old.backup_private("carol", self.folder / "unsupported-backup.pem")
+		self.assertFalse((self.folder / "unsupported-backup.pem").exists())
 
 	def test_16_cli_lifecycle_commands(self):
 		keys = ["--keys-dir", str(self.keys.directory)]

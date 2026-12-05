@@ -114,7 +114,6 @@ def _build_parser():
     item.add_argument("--days", type=int, default=DEFAULT_DAYS)
     for name in ("retire", "revoke", "compromise"):
         add(name, "alias").add_argument("--reason", required=True)
-    add("migrate", "name", "file")
     add("backup-key", "name").add_argument("--out", required=True)
     add("restore-key", "name", "file")
     add("backup-keystore").add_argument("--out", required=True)
@@ -163,15 +162,11 @@ def _run_keys(args, managed):
         # Block the key before asking for anything else.
         managed.set_status(args.alias, "compromised", args.reason)
         print(f"Key '{args.alias}' is marked compromised and will no longer sign or encrypt.")
-        if local and record["purpose"] != "legacy" and record["status"] == "active":
+        if local and record["status"] == "active":
             alias, key_id = managed.rotate(record["owner"], record["purpose"],
                                            hybrid._prompt_new_passphrase())
             print(f"Replacement key '{alias}' | Key ID: {key_id}")
         print("Notify the other users: their keystores must mark this key too.")
-    elif command == "migrate":
-        alias, key_id = managed.migrate_legacy(
-            args.name, args.file, getpass.getpass("Legacy key passphrase: "))
-        print(f"Migrated to AES-GCM as retired key '{alias}' | Key ID: {key_id}")
     elif command == "backup-key":
         print(f"Encrypted key backup saved to: {managed.store.backup_private(args.name, args.out)}")
     elif command == "restore-key":

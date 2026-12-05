@@ -22,7 +22,6 @@ MAX_KEY_FILE_SIZE = 64 * 1024
 NAME_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,32}")
 PRIVATE_PEM_HEADER = b"-----BEGIN ENCRYPTED PRIVATE KEY-----"
 # D6: authenticated encryption protects new private-key files against tampering.
-# Existing D3/D5 AES-CBC PEM files remain readable and can be restored as GCM.
 KEY_PROTECTION = "scryptAndAES256-GCM"
 KEY_PROTECTION_PARAMS = {
 	"iteration_count": 2**15, "salt_size": 16, "block_size": 8, "parallelization": 1
@@ -99,6 +98,8 @@ def import_private_pem(data, passphrase):
 	if (not isinstance(data, bytes) or len(data) > MAX_KEY_FILE_SIZE
 		or not data.lstrip().startswith(PRIVATE_PEM_HEADER)):
 		raise VaultError("The file is not a password-protected private key.")
+	if not is_authenticated_pem(data):
+		raise VaultError("Unsupported private-key protection: AES-256-GCM required.")
 	try:
 		key = ECC.import_key(data, passphrase=passphrase)
 	except (ValueError, IndexError, TypeError, KeyError):
@@ -179,9 +180,6 @@ class KeyStore:
 	def load_private(self, name, passphrase):
 		data = _read_key_file(self._path(name, "private"))
 		key = import_private_pem(data, passphrase)
-		if not is_authenticated_pem(data):
-			raise VaultError("Legacy AES-CBC private key: migrate it before use "
-				"(vault_signed.py migrate).")
 		public = self.load_public(name)
 		if public_key_fingerprint(key) != public_key_fingerprint(public):
 			raise VaultError("Private and public key identities do not match.")
@@ -194,8 +192,8 @@ class KeyStore:
 	def backup_private(self, name, output_path):
 		"""Copy only the encrypted private PEM, never plaintext key material."""
 		data = _read_key_file(self._path(name, "private"))
-		if not data.lstrip().startswith(PRIVATE_PEM_HEADER):
-			raise VaultError("The private key is not encrypted.")
+		if not is_authenticated_pem(data):
+			raise VaultError("Unsupported private-key protection: AES-256-GCM required.")
 		_write_new(Path(output_path), data, 0o600)
 		return Path(output_path)
 
@@ -211,7 +209,7 @@ class KeyStore:
 				raise VaultError("Backup key does not match the stored public key.")
 		elif public_path.is_symlink():
 			raise VaultError("Invalid public key path.")
-		# Convert legacy AES-CBC backups into authenticated AES-GCM on restore.
+		# Restore the validated key with authenticated encryption.
 		protected = export_private_pem(key, passphrase)
 		self.directory.mkdir(parents=True, exist_ok=True)
 		_write_new(private_path, protected, 0o600)

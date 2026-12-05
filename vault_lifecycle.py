@@ -2,7 +2,7 @@
 
 Every key has ONE purpose and a status stored in <keys-dir>/registry.json:
 
-	purpose  signing | encryption | legacy
+	purpose  signing | encryption
 	status   active -> retired -> revoked -> compromised   (never backwards)
 
 Expiration is derived from expires_utc. Operations fail closed: a key that is
@@ -20,13 +20,13 @@ from pathlib import Path
 
 from vault_crypto import VaultError, _reject_duplicate_keys
 from vault_keys import (
-	KeyStore, export_public_pem, import_private_pem, import_public_pem,
+	KeyStore, export_public_pem, import_public_pem,
 	public_key_fingerprint, validate_name,
 )
 
 REGISTRY_NAME = "registry.json"
 REGISTRY_FORMAT = {"format": "SDDV-registry", "version": 1}
-PURPOSES = {"signing": "sign", "encryption": "enc", "legacy": "legacy"}
+PURPOSES = {"signing": "sign", "encryption": "enc"}
 STATUS_RANK = {"active": 0, "retired": 1, "revoked": 2, "compromised": 3}
 DEFAULT_DAYS = 365
 MAX_REGISTRY_SIZE = 1024 * 1024
@@ -132,7 +132,7 @@ class ManagedKeyStore:
 		self._checked_public(key_id, record)
 		return self.store.load_private(record["alias"], passphrase)
 
-	# ----- generation, import and migration -----
+	# ----- generation and import -----
 	def _generate(self, owner, purpose, passphrase, days, replaces=None):
 		alias = self._next_alias(owner, purpose)
 		record = self._record(alias, owner, purpose, days, replaces=replaces)
@@ -175,26 +175,6 @@ class ManagedKeyStore:
 		self._save(keys)
 		return alias, key_id
 
-	def migrate_legacy(self, owner, backup_path, passphrase):
-		"""Re-encrypt a D3/D5 key with AES-GCM and register it as retired.
-
-		A legacy key was used for both purposes, so it may only read old data:
-		decrypt old containers and verify old signatures.
-		"""
-		data = Path(backup_path)
-		if not data.is_file():
-			raise VaultError("Key file does not exist.")
-		key = import_private_pem(data.read_bytes(), passphrase)
-		keys = self.records()
-		if public_key_fingerprint(key) in keys:
-			raise VaultError("This key is already registered.")
-		alias = self._next_alias(validate_name(owner), "legacy")
-		record = self._record(alias, owner, "legacy", DEFAULT_DAYS, status="retired")
-		key_id = self.store.restore_private(alias, data, passphrase)
-		keys[key_id] = record
-		self._save(keys)
-		return alias, key_id
-
 	# ----- status changes -----
 	def set_status(self, alias, status, reason):
 		key_id, record = self.find(alias)
@@ -231,7 +211,7 @@ class ManagedKeyStore:
 		_, record = self.find(alias)
 		self.set_status(alias, "compromised", reason)
 		local = self.store._path(alias, "private").is_file()
-		if local and record["purpose"] != "legacy" and passphrase is not None:
+		if local and passphrase is not None:
 			if not any(r["status"] == "active"
 					for _, r in self._owned(record["owner"], (record["purpose"],))):
 				return self.rotate(record["owner"], record["purpose"], passphrase, days)
@@ -252,7 +232,7 @@ class ManagedKeyStore:
 
 	def verification_public(self, owner, signer_id):
 		"""Active, retired or expired keys verify; revoked and compromised never do."""
-		for key_id, record in self._owned(owner, ("signing", "legacy")):
+		for key_id, record in self._owned(owner, ("signing",)):
 			if key_id == signer_id:
 				if record["status"] in ("revoked", "compromised"):
 					raise VaultError(f"Signer key is {record['status']}; signature not trusted.")
@@ -261,7 +241,7 @@ class ManagedKeyStore:
 
 	def decryption_key(self, owner, recipient_key_ids, passphrase, recovery=False):
 		"""Old keys still read old data; revoked/compromised need explicit recovery."""
-		for key_id, record in self._owned(owner, ("encryption", "legacy")):
+		for key_id, record in self._owned(owner, ("encryption",)):
 			if key_id in recipient_key_ids:
 				if record["status"] in ("revoked", "compromised") and not recovery:
 					raise VaultError(f"Recipient key is {record['status']}; "

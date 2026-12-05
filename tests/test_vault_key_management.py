@@ -108,16 +108,16 @@ class KeyManagementD6Tests(unittest.TestCase):
 		with self.assertRaises(VaultError):
 			self.store.restore_private("alice", backup, PASSPHRASE)
 
-	def test_09_legacy_cbc_backup_is_restored_as_authenticated_gcm(self):
+	def test_09_unsupported_backup_is_rejected_without_writing_keys(self):
 		key = self.store.load_private("alice", PASSPHRASE)
-		legacy = key.export_key(format="PEM", passphrase=PASSPHRASE,
+		unsupported = key.export_key(format="PEM", passphrase=PASSPHRASE,
 			protection="scryptAndAES256-CBC", prot_params=KEY_PROTECTION_PARAMS).encode("ascii")
-		backup = self.folder / "old-d5.private.pem"
-		backup.write_bytes(legacy)
+		backup = self.folder / "unsupported.private.pem"
+		backup.write_bytes(unsupported)
 		restored = KeyStore(self.folder / "restored")
-		self.assertEqual(restored.restore_private("alice", backup, PASSPHRASE), self.fingerprint)
-		self.assertNotEqual(restored._path("alice", "private").read_bytes(), legacy)
-		self.assertEqual(public_key_fingerprint(restored.load_private("alice", PASSPHRASE)), self.fingerprint)
+		with self.assertRaises(VaultError):
+			restored.restore_private("alice", backup, PASSPHRASE)
+		self.assertFalse(restored.directory.exists())
 
 	def test_10_cli_backup_restore_and_fingerprint(self):
 		backup = self.folder / "backup.private.pem"
