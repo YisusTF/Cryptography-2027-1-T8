@@ -236,8 +236,6 @@ again after restoring it. See the D6 design document for recovery details.
   can make its private key unrecoverable.
 - A keystore backup restores the status from backup time; later revocations
   need to be reapplied.
-- Documents are limited to 10 MiB and 16 recipients. Legacy AES-CBC private
-  keys must be migrated before signing or decryption.
 
 ### Security audit findings
 
