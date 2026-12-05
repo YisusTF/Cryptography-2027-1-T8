@@ -20,10 +20,11 @@ This is the structured keystore format:
 
 ```text
 vault_keys/
-  alice.private.pem   # encrypted PKCS#8: KDF/salt/nonce/tag/ciphertext inside PEM
-  alice.public.pem    # public Ed25519 key, unencrypted
-  bob.private.pem
-  bob.public.pem
+  registry.json               # key metadata and lifecycle status (no secrets)
+  alice-sign-v1.private.pem   # encrypted PKCS#8: KDF/salt/nonce/tag/ciphertext inside PEM
+  alice-sign-v1.public.pem    # public Ed25519 key, unencrypted
+  alice-enc-v1.private.pem
+  alice-enc-v1.public.pem
 ```
 
 PKCS#8 embeds the key-encryption algorithm and its parameters in a standard
@@ -34,10 +35,17 @@ loading a private key. On POSIX, new private keys and backups use mode `0600`.
 Public PEM files are intentionally shareable; the recipient must verify their
 fingerprints by an independent trusted channel.
 
-Previously generated D3/D5 private keys encrypted with AES-256-CBC remain
-readable for compatibility. Restoring one from backup writes a new AES-256-GCM
-protected PEM. Old CBC files do not provide GCM's authenticated-encryption
-guarantee; users should migrate them via backup/restore to a new keys directory.
+Each `registry.json` entry is indexed by key ID and stores `alias`, `owner`, `purpose`, `status`, `created_utc`, `expires_utc`, `changed_utc`, `reason` and `replaces`. It is written atomically. User names can have at most 22 characters, so that aliases fit the 32-character limit.
+
+### Legacy AES-CBC keys
+
+| | New keys | Legacy D3/D5 keys |
+|---|---|---|
+| Protection | scrypt + AES-256-GCM | scrypt + AES-256-CBC |
+| Detects modification of the encrypted key | Yes, authentication tag | No authentication guarantee |
+| Sign or decrypt | Allowed according to status | **Refused until migrated** |
+
+`migrate USER FILE` opens the old key with its passphrase, writes an AES-GCM copy and registers it with purpose `legacy` and status `retired`: it can read old documents and verify old signatures, but cannot create signatures or receive new files. Migration does not delete the old file; the user must remove it securely. It cannot prove that the CBC file was not altered before migration, so compare the printed key ID with the known one.
 
 ## 2. Password-based access
 
@@ -53,58 +61,50 @@ guesses more expensive; it cannot make a weak passphrase unguessable.
 
 ## 3. Secure backup and recovery
 
-Create a backup **without decrypting the key**:
-
 ```bash
-python vault_signed.py backup-key alice --out alice-backup.private.pem
+python vault_signed.py backup-keystore --out keystore_backup
+python vault_signed.py restore-keystore keystore_backup --keys-dir restored_keys
 ```
 
-The backup contains only the encrypted private PKCS#8 PEM. The CLI never
-overwrites an existing backup. Store it securely, preferably off the device,
-and never commit it to Git. A backup of the public PEM is optional because
-the public key can be reconstructed from the recovered private key.
-
-Restore to a new key directory (shown here to avoid touching active keys):
-
-```bash
-python vault_signed.py restore-key alice alice-backup.private.pem --keys-dir restored_keys
-python vault_signed.py fingerprint alice --keys-dir restored_keys
-```
-
-The restore command asks for the backup's passphrase, verifies that the
-private key can be opened, checks its fingerprint against any existing public
-key with that alias, then writes a **freshly encrypted AES-GCM private PEM**.
-It also reconstructs a missing public PEM. Existing private key files are never
-overwritten, failed password checks create no restored key, and a failed public
-key write rolls back the newly created private file. Verify the restored
-fingerprint against the original trusted fingerprint before further use.
-
-Recovery **requires the password**. A stolen backup without that password does
-not provide an authorized recovery mechanism. There is no password-reset
-backdoor or server-side secret escrow.
+- The backup contains the registry, public keys and the still-encrypted private keys. No key is decrypted to create it.
+- Restore requires an empty keys directory and checks the passphrase and key ID of every private key **before** writing anything.
+- Lifecycle status is restored as it was at backup time. Revocations made **after** the backup must be applied again, so back up after every status change.
+- `backup-key` and `restore-key` copy a single private key. A key restored into a directory where it is not registered cannot be used by the signed CLI until it is registered.
+- There is no password reset or key escrow: losing the passphrase means losing the key.
 
 ## 4. Key lifecycle
 
-| Stage | Current behavior and procedure |
-| --- | --- |
-| Generation | `keygen USER` generates a random Ed25519 pair and encrypts the private key with a password-derived key. |
-| Usage | `--to USER` selects recipient public keys; `--as USER` selects a recipient private key; `--signer USER` selects the signer's private/public key. |
-| Backup | `backup-key USER --out PATH` saves only the encrypted private PEM. |
-| Recovery | `restore-key USER BACKUP --keys-dir DIR` requires the passphrase and preserves the same fingerprint. |
-| Rotation | Generate a **new** pair under a versioned alias such as `alice_v2`; authenticate/distribute its new public key and use it for new documents. |
-| Compromise response | Stop trusting the compromised fingerprint, notify recipients, rotate keys, and re-encrypt documents for new recipient keys. |
-| Expiration | Not automated in this classroom project; key validity dates/revocation are future work. |
+### Key separation
 
-Important: rotating a recipient key does **not** automatically update existing
-documents. Their ECIES-wrapped file keys still reference the old key, so the
-owner must securely re-encrypt those documents for the new key before losing
-access to the old one. Old signatures also need the corresponding old trusted
-public key for historical verification. Never silently replace an alias to
-make an old key look like the new key.
+Every user has two independently generated Ed25519 key pairs: `signing` (Ed25519ph signatures) and `encryption` (ECIES file key wrapping). The registry gives each key ID exactly one purpose, and the signed CLI refuses to use a key for the other one. Both keys of a new user may share a passphrase. The separation is enforced by the keystore policy; both use the same key type, so direct calls to the low-level library functions are not restricted.
 
-The D3/D5 project currently uses one Ed25519 pair for ECIES and Ed25519ph
-signing, with explicit CLI operations and fingerprints. A production design
-should use different keys for signing and key agreement.
+### States and permissions
+
+Status only moves forward: `active` → `retired` → `revoked` → `compromised` (steps may be skipped). Expiration is computed from `expires_utc` (default 365 days).
+
+| State | Sign / receive new files | Verify signatures | Decrypt old files |
+|---|---|---|---|
+| active | Yes | Yes | Yes |
+| expired | No | Yes | Yes |
+| retired | No | Yes | Yes |
+| revoked | No | No | Only with `--recovery` |
+| compromised | No | No | Only with `--recovery` |
+
+### Operations
+
+| Stage | Command and behavior |
+|---|---|
+| Generation | `keygen USER [--days N]` creates both key pairs. |
+| Usage | `--signer USER`, `--to USER` and `--as USER` select keys according to the table above. |
+| Rotation | `rotate USER --purpose P` creates a new key and retires the previous one. Other users import the new public key, which supersedes the old one in their keystore. |
+| Retirement | `retire ALIAS --reason TEXT` |
+| Revocation | `revoke ALIAS --reason TEXT` |
+| Compromise | `compromise ALIAS --reason TEXT` blocks the key first and then creates a replacement for a local active key. |
+| Expiration | Automatic; rotate to continue signing or receiving. |
+
+**Compromise response:** run `compromise`; tell every contact to run it for the same key in their keystores; distribute and verify the new public key; use `decrypt --recovery` to recover old documents and encrypt them again to the new key; back up the keystore. Signatures from a compromised key are rejected even for old files, because the signing date cannot be proven.
+
+Rotation does not rewrite existing documents: their file keys remain wrapped for the old key.
 
 ## 5. Access control and D3 sharing
 
@@ -144,10 +144,14 @@ This is outside the protection offered by the current application.
 - The user authenticates exchanged public-key fingerprints out of band; file
   names and untrusted directories are not identity authorities.
 - The local operating system protects a trusted user's files and processes.
-- No automatic revocation, expiration, replay defense, hardware security
-  module, malware defense, or password recovery is implemented.
-- GCM detects tampering of new encrypted private keys; legacy CBC PEM backups
-  should be migrated. Valid older signed documents can still be replayed.
+- Revocation is local: there is no revocation server, so each user must apply it.
+- The registry is not authenticated. Someone who can write to the keystore could
+  change a status or replace entries; D1 assumes the local keystore is trusted.
+- Concurrent commands on the same keystore are not supported.
+- No replay defense, hardware security module, malware defense or password
+  recovery is implemented. Expiration depends on the local clock.
+- GCM detects tampering of new encrypted private keys; legacy CBC keys must be
+  migrated before use. Valid older signed documents can still be replayed.
 
 ## 7. Automated acceptance tests
 
@@ -164,6 +168,11 @@ The D6 test file demonstrates all five mandatory cases:
 3. Modified encrypted keystore is rejected.
 4. Encrypted backup restores the same key, which can decrypt an old document.
 5. Stolen keystore alone (without the password) cannot decrypt.
+
+`tests/test_vault_lifecycle.py` covers key separation, verified import, rotation,
+revocation, compromise, expiration, recovery after loss of the original keystore,
+damaged registries and mandatory legacy migration. A recorded run is in
+[D6_test_results.txt](D6_test_results.txt).
 
 Additional tests protect against overwrites, identity substitution during
 restore, incorrect recovery passwords and legacy D5 backup compatibility.

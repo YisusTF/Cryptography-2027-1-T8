@@ -12,96 +12,59 @@ recipients and verifying the sender with digital signatures.
 
 ## Installation
 
-Python 3.10 or newer is required.
+Python 3.10 or newer is required (CI uses 3.12). Run from the project directory, in a new virtual environment:
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
+python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
+python -c "import Cryptodome, ecies; print('dependencies OK')"
+python -m unittest discover -s tests -v
 ```
 
-On Windows, activate the environment with `.venv\Scripts\activate`.
-D5 uses PyCryptodomex, already required by D3, for signatures. No new dependency
-is needed.
-
-D6 also uses the existing dependencies. New private keys use scrypt and
-authenticated AES-256-GCM protection; older D3/D5 encrypted PEM files remain
-readable. See [D6 Key Management Design](docs/D6_Key_Management.md).
+On Windows, activate the environment with `.venv\Scripts\activate`. The `Cryptodome` module is provided by `pycryptodomex`; `ModuleNotFoundError: No module named 'Cryptodome'` means the dependencies were not installed in the interpreter running the tests. A recorded run is in [docs/D6_test_results.txt](docs/D6_test_results.txt).
 
 ## Usage
 
-Use `vault_signed.py` for D5 and D6. All commands below run from the project directory.
-Private key passphrases must contain at least 12 characters.
-
-Create the sender's and recipient's keys:
+Use `vault_signed.py`. Every user gets **two separate key pairs** (signing and encryption), tracked with a persistent status. Passphrases need at least 12 characters. Add `--keys-dir DIR` to any command to choose a keystore.
 
 ```bash
 python vault_signed.py keygen alice
 python vault_signed.py keygen bob
-python vault_signed.py list-keys
-python vault_signed.py fingerprint alice
-```
-
-When working on separate computers, exchange only public PEM files. Import the
-other person's public key and confirm its fingerprint with the owner through a
-trusted channel before using it:
-
-```bash
-python vault_signed.py import-public alice path/to/alice.public.pem
-python vault_signed.py fingerprint alice
-```
-
-The sender needs the recipient's public key; the recipient needs the sender's
-public key. Each person keeps their own private key. Use `--keys-dir DIRECTORY`
-after a command to choose a separate key directory for each user.
-
-Encrypt for Bob and sign as Alice (asks for Alice's private key passphrase):
-
-```bash
+python vault_signed.py status
 python vault_signed.py encrypt sample_document.txt --to bob --signer alice --out signed_document.sddv
-```
-
-Repeat `--to NAME` to add recipients, up to 16. Include Alice with `--to alice`
-if she should also be able to decrypt the document.
-
-Verify Alice's signature and inspect the recipient list without decrypting:
-
-```bash
 python vault_signed.py inspect signed_document.sddv --signer alice
-```
-
-Verify Alice's signature, then decrypt as Bob:
-
-```bash
 python vault_signed.py decrypt signed_document.sddv --as bob --signer alice --out recovered_document.txt
 ```
 
-`--signer alice` selects the public key the recipient already trusts as Alice's.
-The container cannot choose a replacement verification key. Verification happens
-before the recipient is asked for their private key passphrase. A rejected
-container produces an error and no recovered document. Existing output files
-are never overwritten. The input file limit remains 10 MiB.
+### Using another person's key
 
-### D6: backup and recovery of private keys
-
-Back up the **encrypted** private key without decrypting it:
+Exchange only `.public.pem` files. Confirm the key ID with its owner over a separate trusted channel, then import it with that verified value:
 
 ```bash
-python vault_signed.py backup-key alice --out alice-backup.private.pem
+python vault_signed.py import-public alice path/to/alice-sign-v1.public.pem --purpose signing --fingerprint KEY_ID
+python vault_signed.py import-public bob path/to/bob-enc-v1.public.pem --purpose encryption --fingerprint KEY_ID
 ```
 
-To demonstrate recovery, restore into a separate directory instead of
-removing an active key (the command asks for the backup's passphrase):
+### Key lifecycle
 
 ```bash
-python vault_signed.py restore-key alice alice-backup.private.pem --keys-dir restored_keys
-python vault_signed.py fingerprint alice --keys-dir restored_keys
+python vault_signed.py rotate alice --purpose signing
+python vault_signed.py retire alice-enc-v1 --reason "scheduled replacement"
+python vault_signed.py revoke alice-sign-v1 --reason "no longer trusted"
+python vault_signed.py compromise bob-enc-v1 --reason "laptop stolen"
+python vault_signed.py migrate alice path/to/old-alice.private.pem
 ```
 
-Confirm the fingerprint matches the original key. Never upload the private-key
-backup or store its password. Recovery does not overwrite an existing private
-key. The D6 design document explains rotation, compromise response, keystore
-format, security limits and the D1 threat-model assumptions.
+### Backup and recovery
+
+```bash
+python vault_signed.py backup-keystore --out keystore_backup
+python vault_signed.py restore-keystore keystore_backup --keys-dir restored_keys
+```
+
+`backup-key ALIAS --out FILE` and `restore-key ALIAS FILE` handle a single encrypted private key. Never upload keystores or backups. See [D6 Key Management Design](docs/D6_key_management.md).
 
 ## Signature design
 
@@ -174,9 +137,9 @@ complete D2 payload, plus the D5 metadata and signer fingerprint.
 
 A fingerprint proves identity only after the public key has been authenticated
 through a trusted channel. A stolen private key can be used to forge signatures.
-D5 does not implement replay detection, key revocation or protection against a
-compromised computer. It reuses D3's existing Ed25519 key pairs for this classroom
-extension; a production system should separate signing and encryption keys.
+D5 does not implement replay detection or protection against a compromised
+computer. Since D6, signing and encryption use separate key pairs and revocation
+is recorded in the local key registry.
 
 `vault_crypto.py` and `vault_hybrid.py` remain available for the earlier
 assignments. They do not provide D5 sender authentication. D5 rejects unsigned
@@ -231,7 +194,9 @@ requests.
 | `tests/test_vault_signed.py` | D5 tests |
 | `tests/test_vault_keys.py`, `tests/test_vault_hybrid.py` | Existing D3 tests |
 | `tests/test_vault_key_management.py` | D6 protection, tampering and recovery tests |
-| `docs/D6_Key_Management.md` | D6 keystore design, lifecycle and threat-model discussion |
+| `vault_lifecycle.py` | D6 key registry, lifecycle, policy and recovery |
+| `tests/test_vault_lifecycle.py` | D6 lifecycle, key separation and recovery tests |
+| `docs/D6_key_management.md` | D6 keystore design, lifecycle and threat-model discussion |
 | `requirements.txt` | Existing dependencies |
 | `.github/workflows/python-tests.yml` | Automated tests |
 
