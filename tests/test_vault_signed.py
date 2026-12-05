@@ -13,6 +13,9 @@ from unittest.mock import patch
 import vault_signed as signed
 from vault_crypto import VaultError, _b64, _unb64
 from vault_keys import generate_key_pair
+from vault_lifecycle import ManagedKeyStore
+
+PASSPHRASE = "Course-Project-Secure-Passphrase-2026!"
 
 
 # >>>>>>>>>> Signature tests <<<<<<<<<<
@@ -133,41 +136,51 @@ class SignatureTests(unittest.TestCase):
                 signed.signed_decrypt_file(encrypted, output, self.bob, self.alice.public_key())
             self.assertEqual(output.read_bytes(), self.document)
 
+    def managed_store(self, directory):
+        """Real lifecycle-managed keystore holding Alice (signer) and Bob (recipient)."""
+        managed = ManagedKeyStore(Path(directory, "keys"))
+        managed.create_user("alice", PASSPHRASE)
+        managed.create_user("bob", PASSPHRASE)
+        return managed
+
     def test_10_cli_verifies_before_requesting_private_key(self):
         """REJECTED: The CLI rejects a forged file before requesting the recipient's passphrase."""
         with tempfile.TemporaryDirectory() as directory:
+            managed = self.managed_store(directory)
             source = Path(directory, "forged.sddv")
-            container = copy.deepcopy(self.container)
+            container = signed.signed_encrypt_bytes(
+                self.document, [("bob", managed.recipient_public("bob"))],
+                managed.signing_key("alice", PASSPHRASE))
             container["signature"] = _b64(bytes(64))
             source.write_text(json.dumps(container), encoding="utf-8")
-            with patch.object(signed.KeyStore, "load_public", return_value=self.alice.public_key()), \
-                    patch.object(signed.getpass, "getpass") as prompt, \
+            with patch.object(signed.getpass, "getpass") as prompt, \
                     patch("sys.stderr", new_callable=io.StringIO) as error:
                 with self.assertRaises(SystemExit) as raised:
                     signed.main(["decrypt", str(source), "--as", "bob", "--signer", "alice",
-                                 "--out", str(Path(directory, "output.txt"))])
+                                 "--out", str(Path(directory, "output.txt")),
+                                 "--keys-dir", str(managed.directory)])
                 self.assertEqual(raised.exception.code, 1)
-                self.assertIn("REJECTED", error.getvalue())
+                self.assertIn("Signature verification failed", error.getvalue())
                 prompt.assert_not_called()
 
     def test_11_cli_encrypt_inspect_and_decrypt(self):
         """ACCEPTED: CLI encrypts, verifies the sender, inspects recipients and recovers the file."""
         with tempfile.TemporaryDirectory() as directory:
+            managed = self.managed_store(directory)
+            keys = ["--keys-dir", str(managed.directory)]
             source, encrypted, output = [Path(directory, name)
                                         for name in ("input.txt", "signed.sddv", "output.txt")]
             source.write_bytes(self.document)
-            with patch.object(signed.KeyStore, "load_public", side_effect=lambda name:
-                              self.alice.public_key() if name == "alice" else self.bob.public_key()), \
-                    patch.object(signed.KeyStore, "load_private", side_effect=lambda name, password:
-                                 self.alice if name == "alice" else self.bob), \
-                    patch.object(signed.getpass, "getpass", return_value="test passphrase"), \
+            with patch.object(signed.getpass, "getpass", return_value=PASSPHRASE), \
                     redirect_stdout(io.StringIO()) as messages:
-                signed.main(["encrypt", str(source), "--to", "bob", "--signer", "alice", "--out", str(encrypted)])
-                signed.main(["inspect", str(encrypted), "--signer", "alice"])
-                signed.main(["decrypt", str(encrypted), "--as", "bob", "--signer", "alice", "--out", str(output)])
-                self.assertIn("VERIFIED: Signature matches sender 'alice'", messages.getvalue())
-                self.assertIn("Recipient: bob", messages.getvalue())
-                self.assertEqual(output.read_bytes(), self.document)
+                signed.main(["encrypt", str(source), "--to", "bob", "--signer", "alice",
+                             "--out", str(encrypted)] + keys)
+                signed.main(["inspect", str(encrypted), "--signer", "alice"] + keys)
+                signed.main(["decrypt", str(encrypted), "--as", "bob", "--signer", "alice",
+                             "--out", str(output)] + keys)
+            self.assertIn("VERIFIED: Signature matches sender 'alice'", messages.getvalue())
+            self.assertIn("Recipient: bob", messages.getvalue())
+            self.assertEqual(output.read_bytes(), self.document)
 
     def test_12_recipient_list_changes_are_rejected(self):
         """REJECTED: Adding, removing or reordering recipients invalidates the signature."""
