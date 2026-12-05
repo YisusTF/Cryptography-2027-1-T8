@@ -1,0 +1,141 @@
+D6 test run (clean virtual environment)
+Date: 2026-12-04
+Environment: Linux, Python 3.13.18
+
+$ python -m pip freeze
+coincurve==21.0.0
+eciespy==0.4.7
+pycryptodome==3.23.0
+pycryptodomex==3.24.2
+typing_extensions==4.16.0
+
+$ python -m unittest discover -s tests -v
+test_both_recipients_can_decrypt (test_vault_hybrid.TestVaultHybrid.test_both_recipients_can_decrypt) ... ok
+test_entry_encrypted_for_another_key_fails (test_vault_hybrid.TestVaultHybrid.test_entry_encrypted_for_another_key_fails) ... ok
+test_remaining_recipient_fails_after_removal (test_vault_hybrid.TestVaultHybrid.test_remaining_recipient_fails_after_removal) ... ok
+test_removed_recipient_loses_access (test_vault_hybrid.TestVaultHybrid.test_removed_recipient_loses_access) ... ok
+test_tampered_recipient_list_fails (test_vault_hybrid.TestVaultHybrid.test_tampered_recipient_list_fails) ... ok
+test_unauthorized_user_cannot_decrypt (test_vault_hybrid.TestVaultHybrid.test_unauthorized_user_cannot_decrypt) ... ok
+test_wrong_passphrase_cannot_load_private_key (test_vault_hybrid.TestVaultHybrid.test_wrong_passphrase_cannot_load_private_key) ... ok
+test_01_correct_password_grants_access (test_vault_key_management.KeyManagementD6Tests.test_01_correct_password_grants_access)
+REQUIRED: The correct password unlocks the matching private key. ... ok
+test_02_wrong_password_denies_access (test_vault_key_management.KeyManagementD6Tests.test_02_wrong_password_denies_access)
+REQUIRED: A wrong password does not expose the private key. ... ok
+test_03_modified_keystore_is_rejected (test_vault_key_management.KeyManagementD6Tests.test_03_modified_keystore_is_rejected)
+REQUIRED: Tampering with the encrypted GCM authentication tag fails. ... ok
+test_04_encrypted_backup_restores_access (test_vault_key_management.KeyManagementD6Tests.test_04_encrypted_backup_restores_access)
+REQUIRED: An encrypted backup restores the same key identity. ... ok
+test_05_stolen_keystore_alone_cannot_decrypt (test_vault_key_management.KeyManagementD6Tests.test_05_stolen_keystore_alone_cannot_decrypt)
+REQUIRED: Files alone, without the password, cannot recover content. ... ok
+test_06_restore_wrong_password_does_not_create_keys (test_vault_key_management.KeyManagementD6Tests.test_06_restore_wrong_password_does_not_create_keys) ... ok
+test_07_restore_does_not_replace_another_identity (test_vault_key_management.KeyManagementD6Tests.test_07_restore_does_not_replace_another_identity) ... ok
+test_08_existing_private_key_and_backup_are_not_overwritten (test_vault_key_management.KeyManagementD6Tests.test_08_existing_private_key_and_backup_are_not_overwritten) ... ok
+test_09_legacy_cbc_backup_is_restored_as_authenticated_gcm (test_vault_key_management.KeyManagementD6Tests.test_09_legacy_cbc_backup_is_restored_as_authenticated_gcm) ... ok
+test_10_cli_backup_restore_and_fingerprint (test_vault_key_management.KeyManagementD6Tests.test_10_cli_backup_restore_and_fingerprint) ... ok
+test_01_default_curve_and_fingerprint_format (test_vault_keys.KeyManagementTests.test_01_default_curve_and_fingerprint_format) ... ok
+test_02_fingerprint_is_deterministic_and_unique (test_vault_keys.KeyManagementTests.test_02_fingerprint_is_deterministic_and_unique) ... ok
+test_03_private_key_pem_is_encrypted_and_round_trips (test_vault_keys.KeyManagementTests.test_03_private_key_pem_is_encrypted_and_round_trips) ... ok
+test_04_wrong_or_short_passphrase_is_rejected (test_vault_keys.KeyManagementTests.test_04_wrong_or_short_passphrase_is_rejected) ... ok
+test_05_unencrypted_private_key_is_rejected (test_vault_keys.KeyManagementTests.test_05_unencrypted_private_key_is_rejected) ... ok
+test_06_private_key_is_not_accepted_as_public_key (test_vault_keys.KeyManagementTests.test_06_private_key_is_not_accepted_as_public_key) ... ok
+test_07_wrong_curve_or_malformed_public_keys_are_rejected (test_vault_keys.KeyManagementTests.test_07_wrong_curve_or_malformed_public_keys_are_rejected) ... ok
+test_08_unsafe_names_are_rejected (test_vault_keys.KeyManagementTests.test_08_unsafe_names_are_rejected) ... ok
+test_09_raw_key_encodings_are_32_bytes_and_consistent (test_vault_keys.KeyManagementTests.test_09_raw_key_encodings_are_32_bytes_and_consistent) ... ok
+test_01_create_load_and_list (test_vault_keys.KeyStoreTests.test_01_create_load_and_list) ... ok
+test_02_private_key_file_is_owner_only (test_vault_keys.KeyStoreTests.test_02_private_key_file_is_owner_only) ... ok
+test_03_existing_key_is_never_overwritten (test_vault_keys.KeyStoreTests.test_03_existing_key_is_never_overwritten) ... ok
+test_04_missing_key_and_wrong_passphrase (test_vault_keys.KeyStoreTests.test_04_missing_key_and_wrong_passphrase) ... ok
+test_05_import_public_key_from_another_user (test_vault_keys.KeyStoreTests.test_05_import_public_key_from_another_user) ... ok
+test_01_signing_and_encryption_keys_are_separate (test_vault_lifecycle.LifecycleTests.test_01_signing_and_encryption_keys_are_separate) ... ok
+test_02_one_key_cannot_be_registered_for_two_purposes (test_vault_lifecycle.LifecycleTests.test_02_one_key_cannot_be_registered_for_two_purposes) ... ok
+test_03_import_requires_the_verified_fingerprint (test_vault_lifecycle.LifecycleTests.test_03_import_requires_the_verified_fingerprint) ... ok
+test_03b_importing_a_rotated_key_supersedes_the_old_one (test_vault_lifecycle.LifecycleTests.test_03b_importing_a_rotated_key_supersedes_the_old_one) ... ok
+test_04_rotation_persists_and_old_documents_stay_readable (test_vault_lifecycle.LifecycleTests.test_04_rotation_persists_and_old_documents_stay_readable) ... ok
+test_05_revoked_signer_is_rejected (test_vault_lifecycle.LifecycleTests.test_05_revoked_signer_is_rejected) ... ok
+test_06_revoked_recipient_cannot_receive_new_files (test_vault_lifecycle.LifecycleTests.test_06_revoked_recipient_cannot_receive_new_files) ... ok
+test_07_status_never_moves_backwards (test_vault_lifecycle.LifecycleTests.test_07_status_never_moves_backwards) ... ok
+test_08_compromise_blocks_the_key_and_creates_a_replacement (test_vault_lifecycle.LifecycleTests.test_08_compromise_blocks_the_key_and_creates_a_replacement) ... ok
+test_09_compromised_signer_is_never_trusted (test_vault_lifecycle.LifecycleTests.test_09_compromised_signer_is_never_trusted) ... ok
+test_10_expired_keys_cannot_sign_or_receive_but_can_read (test_vault_lifecycle.LifecycleTests.test_10_expired_keys_cannot_sign_or_receive_but_can_read) ... ok
+test_11_recovery_after_loss_of_the_original_keystore (test_vault_lifecycle.LifecycleTests.test_11_recovery_after_loss_of_the_original_keystore) ... ok
+test_12_restore_preserves_lifecycle_status (test_vault_lifecycle.LifecycleTests.test_12_restore_preserves_lifecycle_status) ... ok
+test_13_restore_with_wrong_passphrase_writes_nothing (test_vault_lifecycle.LifecycleTests.test_13_restore_with_wrong_passphrase_writes_nothing) ... ok
+test_14_damaged_registry_and_swapped_key_files_fail_closed (test_vault_lifecycle.LifecycleTests.test_14_damaged_registry_and_swapped_key_files_fail_closed) ... ok
+test_15_legacy_cbc_key_must_be_migrated_before_use (test_vault_lifecycle.LifecycleTests.test_15_legacy_cbc_key_must_be_migrated_before_use) ... ok
+test_16_cli_lifecycle_commands (test_vault_lifecycle.LifecycleTests.test_16_cli_lifecycle_commands) ... ok
+test_17_old_cli_cannot_bypass_the_lifecycle (test_vault_lifecycle.LifecycleTests.test_17_old_cli_cannot_bypass_the_lifecycle) ... ok
+
+REQUIRED_TEST_01 (test_vault_signed.SignatureTests)
+ACCEPTED: Alice's signature is valid and Bob recovers the original document. ... ok
+
+REQUIRED_TEST_02 (test_vault_signed.SignatureTests)
+REJECTED: A changed ciphertext byte fails verification before decryption. ... ok
+
+REQUIRED_TEST_03 (test_vault_signed.SignatureTests)
+REJECTED: Changes to headers, recipient data, nonce or tag invalidate the signature. ... ok
+
+REQUIRED_TEST_04 (test_vault_signed.SignatureTests)
+REJECTED: A different sender's public key cannot verify Alice's container. ... ok
+
+REQUIRED_TEST_05 (test_vault_signed.SignatureTests)
+REJECTED: A container without a signature never reaches decryption. ... ok
+
+test_06_forged_signature_and_signer_id_are_rejected (test_vault_signed.SignatureTests.test_06_forged_signature_and_signer_id_are_rejected)
+REJECTED: Replacing the signature or claiming another signer fails verification. ... ok
+
+test_07_unsigned_d3_container_is_rejected (test_vault_signed.SignatureTests.test_07_unsigned_d3_container_is_rejected)
+REJECTED: D5 does not accept an unsigned D3 container. ... ok
+
+test_08_rejection_does_not_create_plaintext (test_vault_signed.SignatureTests.test_08_rejection_does_not_create_plaintext)
+REJECTED: An invalid signature leaves no recovered plaintext file. ... ok
+
+test_09_file_round_trip_and_no_overwrite (test_vault_signed.SignatureTests.test_09_file_round_trip_and_no_overwrite)
+ACCEPTED: File encryption and verified decryption work; existing output is preserved. ... ok
+
+test_10_cli_verifies_before_requesting_private_key (test_vault_signed.SignatureTests.test_10_cli_verifies_before_requesting_private_key)
+REJECTED: The CLI rejects a forged file before requesting the recipient's passphrase. ... ok
+
+test_11_cli_encrypt_inspect_and_decrypt (test_vault_signed.SignatureTests.test_11_cli_encrypt_inspect_and_decrypt)
+ACCEPTED: CLI encrypts, verifies the sender, inspects recipients and recovers the file. ... ok
+
+test_12_recipient_list_changes_are_rejected (test_vault_signed.SignatureTests.test_12_recipient_list_changes_are_rejected)
+REJECTED: Adding, removing or reordering recipients invalidates the signature. ... ok
+
+test_13_malformed_signatures_and_extra_fields_are_rejected (test_vault_signed.SignatureTests.test_13_malformed_signatures_and_extra_fields_are_rejected)
+REJECTED: Invalid signature encodings, wrong sizes and extra fields are refused. ... ok
+
+----------------------------------------------------------------------
+Ran 62 tests in 8.847s
+
+OK
+
+
+
+======================================================================
+Final Delivery - Final Security Validation
+======================================================================
+
+Date: 2026-12-05
+Branch: D6_KeyManagement
+Commit: bb9aeeb478561fcc8e8c4669f7c48a332d85bb55
+Environment: Linux, Python 3.12.16
+Test framework: pytest 9.2.0
+
+GitHub Actions:
+https://github.com/YisusTF/Cryptography-2027-1-T8/actions/runs/47498648352
+
+Command:
+python -m pytest tests/ -v
+
+Final corrections:
+- Removed legacy private-key migration support.
+- Unsupported private-key protection formats are rejected.
+- Unsupported backups are rejected without writing keys.
+- Key lifecycle, secure storage, backup and recovery remain functional.
+- All existing security regression tests passed.
+
+Final result:
+80 passed, 59 subtests passed in 12.85s
+
+Status: SUCCESS
+======================================================================
