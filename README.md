@@ -11,17 +11,24 @@ recipients and verifying the sender with digital signatures.
 
 ## Installation
 
-Python 3.10 or newer is required.
+Python 3.10 or newer is required (CI uses 3.12). Run from the project directory, in a new virtual environment:
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
+python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
+python -c "import Cryptodome, ecies; print('dependencies OK')"
+python -m unittest discover -s tests -v
 ```
 
 On Windows, activate the environment with `.venv\Scripts\activate`.
-D5 uses PyCryptodomex, already required by D3, for signatures. No new dependency
-is needed.
+
+The `Cryptodome` module is provided by the `pycryptodomex` package. If you see `ModuleNotFoundError: No module named 'Cryptodome'`, the dependencies were not installed in the interpreter that is running the tests: activate the environment and repeat the install command with `python -m pip`.
+
+Dependency versions are pinned in `requirements.txt`. A recorded test run is in [docs/D5_test_results.txt](docs/D5_test_results.txt).
+
+Design documents: [signature design](docs/D5_SIGNATURE_DESIGN.md) and [hybrid design](docs/HYBRID_DESIGN.md).
 
 ## Usage
 
@@ -80,6 +87,8 @@ are never overwritten. The input file limit remains 10 MiB.
 ## Signature design
 
 D5 follows **Encrypt → Add metadata → Hash → Sign → Store**.
+
+See [docs/D5_SIGNATURE_DESIGN.md](docs/D5_SIGNATURE_DESIGN.md) for why Ed25519ph was chosen, the exact signed bytes and how the sender key is trusted.
 
 The signature algorithm is **Ed25519ph**, the prehash variant of Ed25519 defined
 in RFC 8032. The code passes a SHA-512 hash object to PyCryptodomex's EdDSA API,

@@ -1,0 +1,77 @@
+D5 test run (clean virtual environment)
+Date: 2026-12-04
+Environment: Linux, Python 3.13.18
+
+$ python -m pip freeze
+coincurve==21.0.0
+eciespy==0.4.7
+pycryptodome==3.23.0
+pycryptodomex==3.24.2
+typing_extensions==4.16.0
+
+$ python -m unittest discover -s tests -v
+test_both_recipients_can_decrypt (test_vault_hybrid.TestVaultHybrid.test_both_recipients_can_decrypt) ... ok
+test_entry_encrypted_for_another_key_fails (test_vault_hybrid.TestVaultHybrid.test_entry_encrypted_for_another_key_fails) ... ok
+test_remaining_recipient_fails_after_removal (test_vault_hybrid.TestVaultHybrid.test_remaining_recipient_fails_after_removal) ... ok
+test_removed_recipient_loses_access (test_vault_hybrid.TestVaultHybrid.test_removed_recipient_loses_access) ... ok
+test_tampered_recipient_list_fails (test_vault_hybrid.TestVaultHybrid.test_tampered_recipient_list_fails) ... ok
+test_unauthorized_user_cannot_decrypt (test_vault_hybrid.TestVaultHybrid.test_unauthorized_user_cannot_decrypt) ... ok
+test_wrong_passphrase_cannot_load_private_key (test_vault_hybrid.TestVaultHybrid.test_wrong_passphrase_cannot_load_private_key) ... ok
+test_01_default_curve_and_fingerprint_format (test_vault_keys.KeyManagementTests.test_01_default_curve_and_fingerprint_format) ... ok
+test_02_fingerprint_is_deterministic_and_unique (test_vault_keys.KeyManagementTests.test_02_fingerprint_is_deterministic_and_unique) ... ok
+test_03_private_key_pem_is_encrypted_and_round_trips (test_vault_keys.KeyManagementTests.test_03_private_key_pem_is_encrypted_and_round_trips) ... ok
+test_04_wrong_or_short_passphrase_is_rejected (test_vault_keys.KeyManagementTests.test_04_wrong_or_short_passphrase_is_rejected) ... ok
+test_05_unencrypted_private_key_is_rejected (test_vault_keys.KeyManagementTests.test_05_unencrypted_private_key_is_rejected) ... ok
+test_06_private_key_is_not_accepted_as_public_key (test_vault_keys.KeyManagementTests.test_06_private_key_is_not_accepted_as_public_key) ... ok
+test_07_wrong_curve_or_malformed_public_keys_are_rejected (test_vault_keys.KeyManagementTests.test_07_wrong_curve_or_malformed_public_keys_are_rejected) ... ok
+test_08_unsafe_names_are_rejected (test_vault_keys.KeyManagementTests.test_08_unsafe_names_are_rejected) ... ok
+test_09_raw_key_encodings_are_32_bytes_and_consistent (test_vault_keys.KeyManagementTests.test_09_raw_key_encodings_are_32_bytes_and_consistent) ... ok
+test_01_create_load_and_list (test_vault_keys.KeyStoreTests.test_01_create_load_and_list) ... ok
+test_02_private_key_file_is_owner_only (test_vault_keys.KeyStoreTests.test_02_private_key_file_is_owner_only) ... ok
+test_03_existing_key_is_never_overwritten (test_vault_keys.KeyStoreTests.test_03_existing_key_is_never_overwritten) ... ok
+test_04_missing_key_and_wrong_passphrase (test_vault_keys.KeyStoreTests.test_04_missing_key_and_wrong_passphrase) ... ok
+test_05_import_public_key_from_another_user (test_vault_keys.KeyStoreTests.test_05_import_public_key_from_another_user) ... ok
+
+REQUIRED_TEST_01 (test_vault_signed.SignatureTests)
+ACCEPTED: Alice's signature is valid and Bob recovers the original document. ... ok
+
+REQUIRED_TEST_02 (test_vault_signed.SignatureTests)
+REJECTED: A changed ciphertext byte fails verification before decryption. ... ok
+
+REQUIRED_TEST_03 (test_vault_signed.SignatureTests)
+REJECTED: Changes to headers, recipient data, nonce or tag invalidate the signature. ... ok
+
+REQUIRED_TEST_04 (test_vault_signed.SignatureTests)
+REJECTED: A different sender's public key cannot verify Alice's container. ... ok
+
+REQUIRED_TEST_05 (test_vault_signed.SignatureTests)
+REJECTED: A container without a signature never reaches decryption. ... ok
+
+test_06_forged_signature_and_signer_id_are_rejected (test_vault_signed.SignatureTests.test_06_forged_signature_and_signer_id_are_rejected)
+REJECTED: Replacing the signature or claiming another signer fails verification. ... ok
+
+test_07_unsigned_d3_container_is_rejected (test_vault_signed.SignatureTests.test_07_unsigned_d3_container_is_rejected)
+REJECTED: D5 does not accept an unsigned D3 container. ... ok
+
+test_08_rejection_does_not_create_plaintext (test_vault_signed.SignatureTests.test_08_rejection_does_not_create_plaintext)
+REJECTED: An invalid signature leaves no recovered plaintext file. ... ok
+
+test_09_file_round_trip_and_no_overwrite (test_vault_signed.SignatureTests.test_09_file_round_trip_and_no_overwrite)
+ACCEPTED: File encryption and verified decryption work; existing output is preserved. ... ok
+
+test_10_cli_verifies_before_requesting_private_key (test_vault_signed.SignatureTests.test_10_cli_verifies_before_requesting_private_key)
+REJECTED: The CLI rejects a forged file before requesting the recipient's passphrase. ... ok
+
+test_11_cli_encrypt_inspect_and_decrypt (test_vault_signed.SignatureTests.test_11_cli_encrypt_inspect_and_decrypt)
+ACCEPTED: CLI encrypts, verifies the sender, inspects recipients and recovers the file. ... ok
+
+test_12_recipient_list_changes_are_rejected (test_vault_signed.SignatureTests.test_12_recipient_list_changes_are_rejected)
+REJECTED: Adding, removing or reordering recipients invalidates the signature. ... ok
+
+test_13_malformed_signatures_and_extra_fields_are_rejected (test_vault_signed.SignatureTests.test_13_malformed_signatures_and_extra_fields_are_rejected)
+REJECTED: Invalid signature encodings, wrong sizes and extra fields are refused. ... ok
+
+----------------------------------------------------------------------
+Ran 34 tests in 2.279s
+
+OK
