@@ -47,13 +47,16 @@ class TestVaultHybrid(unittest.TestCase):
 				self.assertEqual(plaintext, DOCUMENT)
 
 	def test_maximum_of_16_recipients_is_supported(self):
-		recipients = [("alice", self.public["alice"])] + [
-			(f"user{i}", ECC.generate(curve="Ed25519").public_key())
+		keys = [("alice", self.private["alice"])] + [
+			(f"user{i}", ECC.generate(curve="Ed25519"))
 			for i in range(15)
 		]
+		recipients = [(name, key.public_key()) for name, key in keys]
 		container = hybrid.hybrid_encrypt_bytes(DOCUMENT, recipients)
 		self.assertEqual(len(container["recipients"]), 16)
-		self.assertEqual(hybrid.hybrid_decrypt_bytes(container, self.private["alice"]), DOCUMENT)
+		for name, key in keys:
+			with self.subTest(recipient=name):
+				self.assertEqual(hybrid.hybrid_decrypt_bytes(container, key), DOCUMENT)
 		with self.assertRaisesRegex(VaultError, "Between 1 and 16 recipients"):
 			hybrid.hybrid_encrypt_bytes(DOCUMENT, recipients + [("overflow", self.public["bob"])])
 
