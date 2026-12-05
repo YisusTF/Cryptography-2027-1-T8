@@ -5,16 +5,16 @@ This document explains how the Secure Digital Document Vault shares one encrypte
 ## 1. Hybrid design
 
 ```
-File  --AES-256-GCM (random file key)-->  ciphertext + tag
-File key --RSA-OAEP(Alice public key)-->  entry for Alice
-File key --RSA-OAEP(Bob public key)-->    entry for Bob
-File key --RSA-OAEP(Carol public key)-->  entry for Carol
+File  --AES-256-GCM (D2 module)-->        ciphertext + tag
+File key --ECIES(Alice public key)-->     entry for Alice
+File key --ECIES(Bob public key)-->       entry for Bob
+File key --ECIES(Carol public key)-->     entry for Carol
 ```
 
-1. A new random 256-bit **file key** and a new random 12-byte nonce are generated.
-2. The document is encrypted **once** with AES-256-GCM (the AEAD mode from D2).
-3. The file key is encrypted **separately for each recipient** with that recipient's RSA public key, using RSA-OAEP with SHA-256.
-4. The container stores the ciphertext, the tag and one entry per recipient.
+1. A new random 256-bit **file key** is generated for every container.
+2. The document is encrypted **once** by the D2 module (AES-256-GCM), using the Base64 text of the file key as its password.
+3. The file key is encrypted **separately for each recipient** with ECIES over the Ed25519 elliptic curve (library `eciespy`).
+4. The container stores the D2 payload and one entry per recipient.
 
 To open the file, a recipient finds their own entry, decrypts the file key with their private key, and uses it to authenticate and decrypt the document.
 
@@ -24,7 +24,7 @@ Public-key encryption lets two people share a secret without having agreed on a 
 
 ### Why symmetric encryption is still needed
 
-RSA can only encrypt data smaller than its key size (at most 190 bytes for RSA-2048 and 318 bytes for RSA-3072 with OAEP and SHA-256), and it is slow and expensive for large inputs. A document may be several megabytes. AES-256-GCM is fast, handles data of any size, and also authenticates the data. For this reason RSA is used **only** for the 32-byte file key, and AES-GCM is used for the document itself. The implementation never passes document data to RSA.
+Public-key encryption is meant for small values such as keys. It is slower than symmetric encryption, and applying it to the whole document once per recipient would multiply the container size. A document may be several megabytes. AES-256-GCM is fast and also authenticates the data. For this reason elliptic-curve encryption is used **only** for the 32-byte file key, and AES-GCM is used for the document itself.
 
 ### Why per-recipient key encryption is required
 
@@ -37,35 +37,36 @@ Every recipient needs a way to recover the same file key, and each recipient can
   "header": {
     "format": "SDDV",
     "version": 2,
-    "algorithm": "AES-256-GCM",
-    "key_encryption": "RSA-OAEP-SHA256",
-    "key_id_algorithm": "SHA-256-SPKI-DER",
-    "created_utc": "2026-10-26T02:07:19Z"
+    "key_encryption": "ECIES-Ed25519-AES-256-GCM",
+    "key_id_algorithm": "SHA-256-SPKI-DER"
   },
   "recipients": [
-    { "id": "alice", "key_id": "<64 hex characters>", "encrypted_key": "<Base64>" },
-    { "id": "bob",   "key_id": "<64 hex characters>", "encrypted_key": "<Base64>" }
+    { "id": "alice", "key_id": "<64 hex characters>", "encrypted_key": "<Base64, 96 bytes>" },
+    { "id": "bob",   "key_id": "<64 hex characters>", "encrypted_key": "<Base64, 96 bytes>" }
   ],
-  "nonce": "<Base64, 12 bytes>",
-  "ciphertext": "<Base64>",
-  "authentication_tag": "<Base64, 16 bytes>"
+  "payload": {
+    "header": { "...": "D2 header (format version 1): AES-256-GCM, AES-256-KW, scrypt, salt, wrapped key, creation date" },
+    "nonce": "<Base64, 12 bytes>",
+    "ciphertext": "<Base64>",
+    "authentication_tag": "<Base64, 16 bytes>"
+  }
 }
 ```
 
-The container is JSON, as in D2. Binary values use Base64. The parser accepts exactly these fields, rejects duplicate JSON keys, and checks every size and format before any private-key operation.
+The container is JSON, as in D2. Binary values use Base64. The parser accepts exactly these fields, rejects duplicate JSON keys, and checks sizes and formats before decrypting.
+
+Each `encrypted_key` is the concatenation of the ephemeral public key (32 bytes), an AES-GCM nonce (16 bytes), a tag (16 bytes) and the encrypted file key (32 bytes).
 
 ## 3. Authenticated data (AAD)
 
-The AAD is the canonical JSON form of `{header, recipients}`, preceded by the prefix `SDDV|v2|`. It therefore covers:
+The extra AAD is the canonical JSON form of `{header, recipients}`, preceded by the prefix `SDDV|v2|`. It therefore covers:
 
 - the recipient list, including its order;
 - every key identifier (`key_id`) and every recipient label (`id`);
 - every encrypted file key;
-- the algorithm identifiers (`algorithm`, `key_encryption`, `key_id_algorithm`), the version and the creation date.
+- the algorithm identifiers (`key_encryption`, `key_id_algorithm`) and the format version.
 
-The AAD is passed to AES-GCM, so the tag is only valid if all of these values are exactly as the sender created them.
-
-In addition, each encrypted file key is bound to the recipient and to the container through the **OAEP label**: `SDDV|v2|file-key|<key_id>|<nonce>`. An encrypted file key copied into a different container, or presented under a different key identifier, does not decrypt.
+D2 authenticates this data, length-prefixed, together with its own payload header, which includes the document algorithm and the creation date. The tag is only valid if all of these values are exactly as the sender created them.
 
 ## 4. Security decisions
 
@@ -80,9 +81,9 @@ The identifier is the **key ID**: the SHA-256 hash of the recipient's public key
 
 ### What happens if an attacker modifies the recipient list?
 
-The recipient list is part of the AAD, so any change makes the GCM tag fail for **every** recipient. This covers adding an entry, removing an entry, changing a label, changing a key ID, changing an encrypted key, and reordering the list. The attacker cannot repair the tag because it requires the file key, which only recipients have.
+The recipient list is part of the AAD, so any change makes authentication of the payload fail. This covers adding an entry, removing an entry, changing a label, changing a key ID, changing an encrypted key, and reordering the list. The attacker cannot repair the tag because it requires the file key, which only recipients have.
 
-Two outcomes are possible. If the modification removes or changes the entry of the person decrypting, that person receives "Access denied: no entry for the supplied key". In every other case the result is "Authentication failed". In both cases no plaintext file is written.
+Two outcomes are possible. If the modification removes the entry of the person decrypting or changes its key ID, that person receives "Access denied: no entry for the supplied key". In every other case the result is "Authentication failed". In both cases no plaintext file is written.
 
 ### What happens if the public key is wrong?
 
@@ -102,19 +103,17 @@ If the key used to decrypt is not the one in the container, decryption fails wit
 
 | Purpose | Choice |
 |---|---|
-| Document encryption | AES-256-GCM, 12-byte random nonce, 16-byte tag (as in D2) |
+| Document encryption | AES-256-GCM, 12-byte random nonce, 16-byte tag (D2) |
 | File key | 256-bit random value, new for every container |
-| Key encryption | RSA-OAEP, SHA-256 (hash and MGF1), per-recipient label |
-| RSA keys | 3072 bits by default; 2048 and 4096 also accepted; public exponent 65537 |
+| File key encryption | ECIES on Ed25519: ephemeral key pair per entry, HKDF-SHA256, AES-256-GCM with 16-byte nonce |
+| Recipient key pairs | Ed25519 elliptic curve |
 | Key ID | SHA-256 of DER SubjectPublicKeyInfo |
 | Private key storage | PKCS#8 PEM, scrypt (N = 2^15, r = 8, p = 1) and AES-256-CBC, passphrase of at least 12 characters |
-| Library | PyCryptodome (same as D2) |
-
-RSA-OAEP is used instead of PKCS#1 v1.5 because OAEP is the recommended padding for encryption. RSA keys below 2048 bits are rejected.
+| Libraries | PyCryptodome (`pycryptodomex`) and `eciespy` |
 
 ## 6. What is preserved from D2
 
-- `vault_crypto.py` and its 12 tests are unchanged. Password-based containers (version 1) still work.
+- Documents are encrypted by `vault_crypto.py`, which now accepts extra authenticated data. Password-based containers (version 1) use the same format.
 - The same AES-256-GCM parameters, strict parsing, 10 MiB limit, no overwriting of output and no plaintext output on failure.
 - The same fail-closed error handling with generic messages.
 
