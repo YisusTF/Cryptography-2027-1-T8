@@ -14,8 +14,8 @@ recipients and verifying the sender with digital signatures.
 
 `vault_signed.py` is the user-facing CLI. It coordinates D5 signing and
 verification, D3 multi-recipient encryption, and D6 lifecycle policy. D3
-generates one random file key and encrypts a copy for each recipient; D2
-encrypts the document payload. D6 stores signing and encryption key pairs
+generates a random 256-bit sharing secret and encrypts a copy for each recipient; D2
+derives the AES key from that secret and encrypts the document payload once. D6 stores signing and encryption key pairs
 separately, protects private keys, and tracks their lifecycle in a local
 registry. The `.sddv` file contains the signed metadata, recipient entries, and
 encrypted payload. The application has no server or network service.
@@ -36,7 +36,7 @@ To verify the installation
 python -c "import Cryptodome, ecies; print('dependencies OK')"
 ```
 
-On Windows, activate the environment with `.venv\Scripts\activate`. For linux it is needed to run `sudo .venv/bin/activate`. In both cases it is necessary to be at the project folder. 
+On Windows, activate the environment with `.venv\Scripts\activate`. On Linux, use `source .venv/bin/activate`. In both cases, run from the project folder.
 
 The `Cryptodome` module is provided by `pycryptodomex`; `ModuleNotFoundError: No module named 'Cryptodome'` means the dependencies were not installed in the interpreter running the tests. A recorded run is in [docs/D6_test_results.txt](docs/D6_test_results.txt).
 
@@ -55,23 +55,24 @@ python vault_signed.py decrypt signed_document.sddv --as bob --signer alice --ou
 
 Encryption supports up to **16 recipients**; repeat `--to NAME` for each one.
 The limit is enforced before encryption, and the hybrid encryption tests check
-both 16 recipients and rejection of a seventeenth.
+successful decryption by all 16 distinct recipients and rejection of a seventeenth.
 
 ## Cryptography flow
 
 These algorithms each protect a different item; their names in the headers
 match the operations performed by the code:
 
-- **D2 content:** a random 256-bit data-encryption key (DEK) encrypts the file
-  with AES-256-GCM. scrypt derives a key-encryption key (KEK) from the user's
-  password, and AES-KW wraps that DEK into the D2 `wrapped_key` field. AES-KW
-  protects a key; it does not encrypt the document contents.
-- **D3/D5 recipient access:** a fresh random DEK is encrypted separately for
-  each recipient using ECIES over Ed25519 with AES-256-GCM. The encrypted DEK
-  appears in each recipient's `encrypted_key`; D2 encrypts the document payload.
+- **D2 content:** scrypt derives a 256-bit AES key from the user's password
+  and a fresh random 16-byte salt (N = 32768, r = 8, p = 1). AES-256-GCM
+  encrypts the file with a fresh random 12-byte nonce and a 16-byte tag.
+  The derived key is not stored in the container.
+- **D3/D5 recipient access:** a fresh random 256-bit sharing secret is encrypted
+  separately for each recipient using ECIES over Ed25519 with AES-256-GCM.
+  The encrypted secret appears in each recipient's `encrypted_key`; its Base64
+  representation is passed to D2 as the password to derive the payload AES key.
   The container allows 1 to 16 distinct recipients.
 - **D6 private-key vault:** private keys use encrypted PKCS#8 with scrypt and
-  AES-256-GCM. This is separate from the D2 AES-KW operation.
+  AES-256-GCM, independently of D2 document encryption.
 - **D5 signatures:** PyCryptodome's EdDSA API receives SHA-512 and performs
   Ed25519ph as specified by RFC 8032. The format names this explicitly as
   `Ed25519ph-SHA512`; it is not plain Ed25519 with an unrelated external hash.
@@ -141,7 +142,8 @@ container keeps the D3 structure and adds three fields:
 ```
 
 The ciphertext and tag remain inside `payload`, preserving the existing D2/D3
-implementation. The outer version is 3; the embedded D3 header remains version 2.
+implementation. The outer version is 3; the embedded D3 header remains version 2, and the D2
+payload now uses its own format version 2.
 Whitespace and JSON object key order do not change the signed data. Any change
 to a signed value, addition/removal of a field, or recipient reordering is
 rejected. Duplicate JSON keys are rejected when reading the file.
@@ -190,17 +192,18 @@ D2/D3 containers rather than silently falling back to unsigned decryption.
 The application assumes the sender's and recipient's devices and local key
 stores are trusted. An attacker may read, copy, alter, delete, or replay files
 in untrusted storage or transit. AES-GCM detects payload changes, ECIES limits
-file-key recovery to listed recipients, and D5 verifies the sender's signature
+sharing-secret recovery to listed recipients, and D5 verifies the sender's signature
 before decryption. Users must authenticate exchanged public-key fingerprints
 through a separate trusted channel.
 
 ### Cryptographic design decisions
 
 - AES-256-GCM encrypts document contents and authenticates them.
-- scrypt derives password-based keys. D2 uses AES-KW to wrap its random data
-  key; D6 private-key files use encrypted PKCS#8 with AES-256-GCM.
-- ECIES with Ed25519 keys and AES-256-GCM encrypts the file key for each of
-  1–16 recipients.
+- scrypt derives the D2 AES-256-GCM key directly from a password and random
+  salt; D6 private-key files independently use encrypted PKCS#8 with scrypt
+  and AES-256-GCM.
+- ECIES with Ed25519 keys and AES-256-GCM encrypts the sharing secret for each
+  of 1–16 recipients.
 - Ed25519ph with SHA-512 signs the complete encrypted container and metadata.
 
 See [D6 Key Management Design](docs/D6_key_management.md) for parameters,
@@ -212,8 +215,9 @@ D5 serializes the signed fields as ASCII JSON with sorted object keys, compact
 separators, and no non-JSON numeric constants, then hashes the result with
 SHA-512 under the `SDDV|v3|signature|` context prefix. The order of the
 recipient array is preserved. Duplicate JSON keys and unexpected fields are
-rejected. D2/D3 use deterministic JSON serialization for authenticated
-additional data; D3 binds the header and ordered recipient list to the payload.
+rejected. D2 authenticates its canonical header under `SDDV|d2|v2|`; D3 binds
+its header and ordered recipient list under `SDDV|v2|` as length-prefixed
+additional authenticated data in D2.
 
 ### Key management strategy
 
@@ -236,6 +240,9 @@ again after restoring it. See the D6 design document for recovery details.
   can make its private key unrecoverable.
 - A keystore backup restores the status from backup time; later revocations
   need to be reapplied.
+- D2 payload version 1 is no longer supported. Recover old documents using
+  the previous implementation, then encrypt them again with the current version.
+  This change does not alter D6 private-key storage or migration.
 
 ### Security audit findings
 
@@ -243,15 +250,15 @@ The implementation was checked against the review notes supplied for D6:
 
 | Review note | Finding |
 |---|---|
-| ECIES must be implemented, not only named in a header | ECIES encrypts each recipient's file key in `vault_hybrid.py`. |
-| Explain why AES-KW appears in the vault | AES-KW wraps the D2 data key; D6 private keys use encrypted PKCS#8 with scrypt and AES-GCM. |
+| ECIES must be implemented, not only named in a header | ECIES encrypts the sharing secret for each recipient in `vault_hybrid.py`. |
+| Explain why AES-KW appears in the vault | Removed from D2; scrypt now derives the AES-GCM key directly. D6 private-key protection remains scrypt and AES-GCM. |
 | KDF must be scrypt | scrypt is used for D2 password-derived keys and D6 private-key protection. |
 | ED25519-SHA512 | D5 uses Ed25519ph with SHA-512, as identified in the signed format. |
-| Check the 16-recipient limit | The implementation enforces a maximum of 16; a boundary test covers 16 and rejection of 17. |
+| Check the 16-recipient limit | The implementation enforces a maximum of 16; a boundary test verifies decryption by all 16 and rejection of 17. |
 
 ## Tests
 
-Run all tests, including the existing D3 tests:
+Run all tests, including the standalone D2 tests:
 
 ```bash
 python -m unittest discover -s tests -v
@@ -291,7 +298,8 @@ requests.
 
 | File | Purpose |
 |---|---|
-| `vault_crypto.py` | Existing D2 symmetric encryption |
+| `vault_crypto.py` | D2 symmetric encryption |
+| `tests/test_vault_crypto.py` | D2 AEAD, nonce, AAD and validation tests |
 | `vault_keys.py` | Existing D3 Ed25519 key management |
 | `vault_hybrid.py` | Existing D3 multi-recipient encryption |
 | `vault_signed.py` | D5 signatures, verification and command-line interface |

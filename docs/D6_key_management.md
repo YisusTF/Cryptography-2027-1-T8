@@ -45,7 +45,7 @@ Each `registry.json` entry is indexed by key ID and stores `alias`, `owner`, `pu
 | Detects modification of the encrypted key | Yes, authentication tag | No authentication guarantee |
 | Sign or decrypt | Allowed according to status | **Refused until migrated** |
 
-`migrate USER FILE` opens the old key with its passphrase, writes an AES-GCM copy and registers it with purpose `legacy` and status `retired`: it can read old documents and verify old signatures, but cannot create signatures or receive new files. Migration does not delete the old file; the user must remove it securely. It cannot prove that the CBC file was not altered before migration, so compare the printed key ID with the known one.
+`migrate USER FILE` opens the old key with its passphrase, writes an AES-GCM copy and registers it with purpose `legacy` and status `retired`: it can decrypt documents with a supported payload format and verify old signatures, but cannot create signatures or receive new files. D2 payload version 1 requires the previous implementation for recovery. Migration does not delete the old file; the user must remove it securely. It cannot prove that the CBC file was not altered before migration, so compare the printed key ID with the known one.
 
 ## 2. Password-based access
 
@@ -76,7 +76,7 @@ python vault_signed.py restore-keystore keystore_backup --keys-dir restored_keys
 
 ### Key separation
 
-Every user has two independently generated Ed25519 key pairs: `signing` (Ed25519ph signatures) and `encryption` (ECIES file key wrapping). The registry gives each key ID exactly one purpose, and the signed CLI refuses to use a key for the other one. Both keys of a new user may share a passphrase. The separation is enforced by the keystore policy; both use the same key type, so direct calls to the low-level library functions are not restricted.
+Every user has two independently generated Ed25519 key pairs: `signing` (Ed25519ph signatures) and `encryption` (ECIES sharing-secret encryption). The registry gives each key ID exactly one purpose, and the signed CLI refuses to use a key for the other one. Both keys of a new user may share a passphrase. The separation is enforced by the keystore policy; both use the same key type, so direct calls to the low-level library functions are not restricted.
 
 ### States and permissions
 
@@ -104,21 +104,21 @@ Status only moves forward: `active` → `retired` → `revoked` → `compromised
 
 **Compromise response:** run `compromise`; tell every contact to run it for the same key in their keystores; distribute and verify the new public key; use `decrypt --recovery` to recover old documents and encrypt them again to the new key; back up the keystore. Signatures from a compromised key are rejected even for old files, because the signing date cannot be proven.
 
-Rotation does not rewrite existing documents: their file keys remain wrapped for the old key.
+Rotation does not rewrite existing documents: their sharing secrets remain encrypted for the old key.
 
 ## 5. Access control and D3 sharing
 
 The algorithm labels refer to separate operations in the implementation. D3
-generates a random document key and calls ECIES for each recipient to encrypt
-that key; this is implemented in `vault_hybrid.py`, not only named in its
-header. D2 uses AES-KW to wrap its random data key with a scrypt-derived key,
-then uses AES-256-GCM to encrypt the file contents. D6 private-key files use
-encrypted PKCS#8 with scrypt and AES-256-GCM; AES-KW is not the private-key
-vault protection mechanism. D3 accepts 1–16 distinct recipients. D5 signatures
-use Ed25519ph with SHA-512 as defined by RFC 8032.
+generates a random 256-bit sharing secret and calls ECIES for each recipient
+to encrypt that secret; this is implemented in `vault_hybrid.py`, not only
+named in its header. D2 derives the payload AES-256-GCM key directly with
+scrypt, using the Base64 representation of the sharing secret as the password
+and a fresh random salt. D6 private-key files independently use encrypted
+PKCS#8 with scrypt and AES-256-GCM. D3 accepts 1–16 distinct recipients.
+D5 signatures use Ed25519ph with SHA-512 as defined by RFC 8032.
 
-- Only the private key matching an ECIES recipient `key_id` can unwrap that
-  recipient's encrypted file key; D2 AES-GCM still authenticates the payload.
+- Only the private key matching an ECIES recipient `key_id` can recover that
+  recipient's encrypted sharing secret; D2 AES-GCM still authenticates the payload.
 - A correct password permits local use of an encrypted private key; an
   incorrect password is rejected.
 - D5 checks a signature against the recipient's independently trusted sender
@@ -160,7 +160,9 @@ This is outside the protection offered by the current application.
 - No replay defense, hardware security module, malware defense or password
   recovery is implemented. Expiration depends on the local clock.
 - GCM detects tampering of new encrypted private keys; legacy CBC keys must be
-  migrated before use. Valid older signed documents can still be replayed.
+  migrated before use. Valid signed documents with supported payload formats
+  can still be replayed. D2 payload version 1 must be recovered using the
+  previous implementation before re-encryption with the current version.
 
 ## 7. Automated acceptance tests
 
