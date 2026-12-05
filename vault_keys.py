@@ -8,6 +8,8 @@ import re
 from pathlib import Path
 
 from Cryptodome.PublicKey import ECC
+from Cryptodome.IO import PEM
+from Cryptodome.Util.asn1 import DerObjectId, DerSequence
 
 from vault_crypto import VaultError
 
@@ -114,6 +116,17 @@ def import_public_pem(data):
 	return validate_public_key(key)
 
 
+def is_authenticated_pem(data):
+	"""True only if the private key is protected with AES-256-GCM."""
+	try:
+		der = PEM.decode(data.decode("ascii"))[0]
+		algorithm = DerSequence().decode(DerSequence().decode(der)[0])
+		scheme = DerSequence().decode(DerSequence().decode(algorithm[1])[1])
+		return DerObjectId().decode(scheme[0]).value == "2.16.840.1.101.3.4.1.46"
+	except (ValueError, IndexError, TypeError, UnicodeError):
+		return False
+
+
 # File helpers 
 def _write_new(path, data, mode):
 	"""Create a new file exclusively; an existing file is never replaced."""
@@ -164,11 +177,19 @@ class KeyStore:
 		return import_public_pem(_read_key_file(self._path(name, "public")))
 
 	def load_private(self, name, passphrase):
-		key = import_private_pem(_read_key_file(self._path(name, "private")), passphrase)
+		data = _read_key_file(self._path(name, "private"))
+		key = import_private_pem(data, passphrase)
+		if not is_authenticated_pem(data):
+			raise VaultError("Legacy AES-CBC private key: migrate it before use "
+				"(vault_signed.py migrate).")
 		public = self.load_public(name)
 		if public_key_fingerprint(key) != public_key_fingerprint(public):
 			raise VaultError("Private and public key identities do not match.")
 		return key
+
+	def _write_private(self, name, data):
+		"""Write an already encrypted private PEM with owner-only permissions."""
+		_write_new(self._path(name, "private"), data, 0o600)
 
 	def backup_private(self, name, output_path):
 		"""Copy only the encrypted private PEM, never plaintext key material."""
