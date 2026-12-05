@@ -29,8 +29,11 @@ python -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
+```
+To verify the installation
+
+```bash
 python -c "import Cryptodome, ecies; print('dependencies OK')"
-python -m unittest discover -s tests -v
 ```
 
 On Windows, activate the environment with `.venv\Scripts\activate`. The `Cryptodome` module is provided by `pycryptodomex`; `ModuleNotFoundError: No module named 'Cryptodome'` means the dependencies were not installed in the interpreter running the tests. A recorded run is in [docs/D6_test_results.txt](docs/D6_test_results.txt).
