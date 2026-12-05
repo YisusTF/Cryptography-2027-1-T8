@@ -11,6 +11,7 @@ from Cryptodome.Signature import eddsa
 
 import vault_hybrid as hybrid
 from vault_crypto import VaultError, _b64, _unb64, _check_paths, _safe_write_new
+from vault_lifecycle import DEFAULT_DAYS, ManagedKeyStore, is_expired
 from vault_keys import (
     KeyStore, public_key_fingerprint, validate_private_key, validate_public_key,
 )
@@ -89,69 +90,135 @@ def signed_decrypt_file(input_path, output_path, recipient_private_key, sender_p
 
 # >>>>>>>>>> Command line interface <<<<<<<<<<
 def _build_parser():
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--keys-dir", default=hybrid.DEFAULT_KEYS_DIR)
     parser = argparse.ArgumentParser(description="Signed multi-recipient document vault (D5/D6)")
     sub = parser.add_subparsers(dest="command", required=True)
-    for command in ("keygen", "list-keys", "fingerprint", "import-public",
-                    "encrypt", "decrypt", "inspect", "backup-key", "restore-key"):
-        item = sub.add_parser(command)
-        item.add_argument("--keys-dir", default=hybrid.DEFAULT_KEYS_DIR)
-        if command in ("keygen", "fingerprint", "import-public", "backup-key", "restore-key"):
-            item.add_argument("name")
-        if command in ("import-public", "restore-key"):
-            item.add_argument("file")
-        if command == "backup-key":
+
+    def add(name, *positional):
+        item = sub.add_parser(name, parents=[common])
+        for argument in positional:
+            item.add_argument(argument)
+        return item
+
+    purposes = ("signing", "encryption")
+    add("keygen", "name").add_argument("--days", type=int, default=DEFAULT_DAYS)
+    add("list-keys")
+    add("status")
+    add("fingerprint", "name")
+    item = add("import-public", "name", "file")
+    item.add_argument("--purpose", choices=purposes, required=True)
+    item.add_argument("--fingerprint", required=True, help="Key ID verified with the owner")
+    item = add("rotate", "name")
+    item.add_argument("--purpose", choices=purposes, required=True)
+    item.add_argument("--days", type=int, default=DEFAULT_DAYS)
+    for name in ("retire", "revoke", "compromise"):
+        add(name, "alias").add_argument("--reason", required=True)
+    add("migrate", "name", "file")
+    add("backup-key", "name").add_argument("--out", required=True)
+    add("restore-key", "name", "file")
+    add("backup-keystore").add_argument("--out", required=True)
+    add("restore-keystore", "source")
+    for name in ("encrypt", "decrypt", "inspect"):
+        item = add(name, "input")
+        item.add_argument("--signer", required=True, help="Expected sender's user name")
+        if name != "inspect":
             item.add_argument("--out", required=True)
-        if command in ("encrypt", "decrypt", "inspect"):
-            item.add_argument("input")
-            item.add_argument("--signer", required=True, help="Expected sender's stored key name")
-        if command in ("encrypt", "decrypt"):
-            item.add_argument("--out", required=True)
-        if command == "encrypt":
+        if name == "encrypt":
             item.add_argument("--to", action="append", required=True, metavar="NAME")
-        if command == "decrypt":
+        if name == "decrypt":
             item.add_argument("--as", dest="user", required=True, metavar="NAME")
+            item.add_argument("--recovery", action="store_true",
+                              help="Allow a revoked or compromised key to read old documents")
     return parser
 
 
-def _run(args):
-    if args.command in ("backup-key", "restore-key"):
-        store = KeyStore(args.keys_dir)
-        if args.command == "backup-key":
-            print(f"Encrypted key backup saved to: {store.backup_private(args.name, args.out)}")
-        else:
-            password = getpass.getpass("Backup private key passphrase: ")
-            fingerprint = store.restore_private(args.name, args.file, password)
-            print(f"Restored '{args.name}' | Key ID: {fingerprint}")
-        return
-    if args.command not in ("encrypt", "decrypt", "inspect"):
+def _run_keys(args, managed):
+    """Key lifecycle, backup and recovery commands."""
+    command = args.command
+    if command == "keygen":
+        created = managed.create_user(args.name, hybrid._prompt_new_passphrase(), args.days)
+        for purpose, (alias, key_id) in created.items():
+            print(f"Created {purpose} key '{alias}' | Key ID: {key_id}")
+    elif command == "status":
+        for key_id, record in managed.records().items():
+            expired = " (expired)" if is_expired(record) else ""
+            print(f"{record['alias']}\t{record['owner']}\t{record['purpose']}\t"
+                  f"{record['status']}{expired}\texpires {record['expires_utc']}\t{key_id}")
+    elif command == "import-public":
+        path = Path(args.file)
+        if not path.is_file():
+            raise VaultError("Public key file does not exist.")
+        alias, _ = managed.import_public(args.name, args.purpose, path.read_bytes(), args.fingerprint)
+        print(f"Imported verified {args.purpose} key as '{alias}'.")
+    elif command == "rotate":
+        alias, key_id = managed.rotate(args.name, args.purpose, hybrid._prompt_new_passphrase(), args.days)
+        print(f"Rotated. New key '{alias}' | Key ID: {key_id}\nShare and verify the new public key.")
+    elif command in ("retire", "revoke"):
+        managed.set_status(args.alias, "retired" if command == "retire" else "revoked", args.reason)
+        print(f"Key '{args.alias}' is now {'retired' if command == 'retire' else 'revoked'}.")
+    elif command == "compromise":
+        _, record = managed.find(args.alias)
+        local = managed.store._path(args.alias, "private").is_file()
+        # Block the key before asking for anything else.
+        managed.set_status(args.alias, "compromised", args.reason)
+        print(f"Key '{args.alias}' is marked compromised and will no longer sign or encrypt.")
+        if local and record["purpose"] != "legacy" and record["status"] == "active":
+            alias, key_id = managed.rotate(record["owner"], record["purpose"],
+                                           hybrid._prompt_new_passphrase())
+            print(f"Replacement key '{alias}' | Key ID: {key_id}")
+        print("Notify the other users: their keystores must mark this key too.")
+    elif command == "migrate":
+        alias, key_id = managed.migrate_legacy(
+            args.name, args.file, getpass.getpass("Legacy key passphrase: "))
+        print(f"Migrated to AES-GCM as retired key '{alias}' | Key ID: {key_id}")
+    elif command == "backup-key":
+        print(f"Encrypted key backup saved to: {managed.store.backup_private(args.name, args.out)}")
+    elif command == "restore-key":
+        password = getpass.getpass("Backup private key passphrase: ")
+        fingerprint = managed.store.restore_private(args.name, args.file, password)
+        print(f"Restored '{args.name}' | Key ID: {fingerprint}")
+    elif command == "backup-keystore":
+        print(f"Keystore backup saved to: {managed.backup(args.out)}")
+    elif command == "restore-keystore":
+        count = managed.restore(args.source,
+                                lambda alias: getpass.getpass(f"Passphrase for {alias}: "))
+        print(f"Restored {count} key(s). Re-apply any revocation made after this backup.")
+    else:
         hybrid._run(args)
+
+
+def _run(args):
+    managed = ManagedKeyStore(args.keys_dir)
+    if args.command not in ("encrypt", "decrypt", "inspect"):
+        _run_keys(args, managed)
         return
-    store = KeyStore(args.keys_dir)
     if args.command == "encrypt":
-        sender = store.load_private(args.signer, getpass.getpass("Sender private key passphrase: "))
-        recipients = [(name, store.load_public(name)) for name in args.to]
+        recipients = [(name, managed.recipient_public(name)) for name in args.to]
+        sender = managed.signing_key(args.signer, getpass.getpass("Sender private key passphrase: "))
         result = signed_encrypt_file(args.input, args.out, recipients, sender)
         print(f"SUCCESS: Encrypted the document for {len(recipients)} recipient(s) and signed it.")
         print(f"Signer: {args.signer} | Key ID: {public_key_fingerprint(sender)}")
         print(f"Signed container saved to: {result}")
-    else:
-        sender = store.load_public(args.signer)
-        container = hybrid._read_container(Path(args.input))
-        encrypted = verify_container(container, sender)
-        print(f"VERIFIED: Signature matches sender '{args.signer}'.")
-        print(f"Signer Key ID: {container['signer_id']}")
-        print("The encrypted content, recipient list and metadata passed signature verification.")
-        if args.command == "decrypt":
-            source, target = Path(args.input), Path(args.out)
-            _check_paths(source, target)
-            private = store.load_private(args.user, getpass.getpass("Recipient private key passphrase: "))
-            plaintext = hybrid.hybrid_decrypt_bytes(encrypted, private)
-            _safe_write_new(target, plaintext)
-            print(f"SUCCESS: Decrypted as '{args.user}'; recovered document saved to: {target}")
-        else:
-            hybrid._validate_container(encrypted)
-            for recipient in encrypted["recipients"]:
-                print(f"Recipient: {recipient['id']} | Key ID: {recipient['key_id']}")
+        return
+    container = hybrid._read_container(Path(args.input))
+    signer_id = container.get("signer_id") if isinstance(container, dict) else None
+    encrypted = verify_container(container, managed.verification_public(args.signer, signer_id))
+    print(f"VERIFIED: Signature matches sender '{args.signer}'.")
+    print(f"Signer Key ID: {signer_id}")
+    print("The encrypted content, recipient list and metadata passed signature verification.")
+    hybrid._validate_container(encrypted)
+    if args.command == "inspect":
+        for recipient in encrypted["recipients"]:
+            print(f"Recipient: {recipient['id']} | Key ID: {recipient['key_id']}")
+        return
+    source, target = Path(args.input), Path(args.out)
+    _check_paths(source, target)
+    private = managed.decryption_key(
+        args.user, {entry["key_id"] for entry in encrypted["recipients"]},
+        getpass.getpass("Recipient private key passphrase: "), args.recovery)
+    _safe_write_new(target, hybrid.hybrid_decrypt_bytes(encrypted, private))
+    print(f"SUCCESS: Decrypted as '{args.user}'; recovered document saved to: {target}")
 
 
 def main(argv=None):
